@@ -2435,12 +2435,11 @@
           <div class="pcover-show" aria-hidden="true">${COVER_CITIES.filter(id => CITIES[id]).map((id, i) => `<img class="pcover-slide" style="--i:${i}" src="${esc(bigPhoto(cityPhoto(CITIES[id])))}" alt=""${i ? ' loading="lazy"' : ""}>`).join("")}</div>
           <div class="pcover-who">
             <button class="pcover-av" id="open-settings" ${meStyle()} aria-label="Your account and settings">${esc(initials)}</button>
-            <div><span>Passport of</span><h1>${esc([p.first, p.last].filter(Boolean).join(" ") || "Traveler")}</h1>
-</div>
+            <div><span>Passport</span></div>
           </div>
           <div class="pcover-home">
-            <h2>${esc(home.name)}</h2>
-            <p>${home.flag} ${esc(home.country)} · ${esc(when)}</p>
+            <h1 class="pcover-name">${esc([p.first, p.last].filter(Boolean).join(" ") || "Traveler")}</h1>
+            <p>${home.flag} ${esc(home.name)}, ${esc(home.country)} · ${esc(when)}</p>
             <div class="hero-progress" aria-label="${seenHere} of ${home.spots.length} places in ${esc(home.name)} visited">
               <span class="hp-bar"><i style="width:${Math.round(seenHere / home.spots.length * 100)}%"></i></span>
               <span>${seenHere} of ${home.spots.length} places in ${esc(home.name)} visited</span>

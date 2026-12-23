@@ -112,8 +112,9 @@ photo "rails" that scroll across the screen.
   country's colour with "2/9 places"; and as a stamp-green ring around the city's map pin.
 - Passport (the opening page, Dec 2026): banner whose background **fades through six cities** (Dec 23 2026, owner's
   pick: Budapest, Barcelona, Paris, London, Rome, Cairo; `COVER_CITIES`, `.pcover-slide` CSS crossfade, ~6 s each,
-  36 s loop, still with reduced motion) so it doesn't look like My city's home photo; over it the home city's name,
-  "Spain · Studying abroad", "N of M places in X visited" bar, like My city) over a dark gradient, the
+  36 s loop, still with reduced motion) so it doesn't look like My city's home photo; over it **the user's name as the
+  big title** (`.pcover-name`, the page's h1; Dec 23 2026, owner's ask), then "🇪🇸 Barcelona, Spain · Studying abroad",
+  the "N of M places in X visited" bar (the top corner just says "Passport" now, so the name isn't shown twice) over a dark gradient, the
   initials in a round button (opens Settings; its colour is the user's choice in Settings, `profile.color`,
   from `ME_COLORS`, also used on My city), stats (stamps, countries, places), "Share my
   passport" → Next up → **Favorites**: photos

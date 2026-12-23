@@ -1933,3 +1933,5 @@ i.play svg { width: 20px; height: 20px; fill: #fff; margin-left: 3px; }
 .pcover.has-home::before { z-index: 1; }
 .pcover.has-home > *:not(.pcover-photo):not(.pcover-show) { position: relative; z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .pcover-slide { animation: none; opacity: 0; } .pcover-slide:first-child { opacity: 1; } }
+/* Passport banner: your name is the big title; the home city sits in the line under it (Dec 23 2026) */
+.pcover-home .pcover-name { margin: 0; color: #fff; font-size: clamp(2.6rem, 12vw, 4.2rem); font-weight: 800; letter-spacing: -0.05em; line-height: .95; text-shadow: 0 2px 18px rgba(0,0,0,.3); overflow-wrap: anywhere; }
