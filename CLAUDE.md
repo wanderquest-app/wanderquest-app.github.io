@@ -193,6 +193,27 @@ photo "rails" that scroll across the screen.
   city. Picking a place fills an empty title; saving a photo/note at a place you haven't logged logs that visit.
   "Place name" is only for places not in the app.
 - Favorites: `memory.fav`; the heart button is in the photo's sheet ("Add to favorites").
+- **Friends and sharing** (Dec 23 2026; owner's brief "Social Features"; owner chose: its own Friends tab, special
+  stamps for firsts, visibility Only me / Friends only, apply DB after local tests). Tabs: Passport, My city, Explore,
+  **Friends** (`#/friends`, `viewFriends()`), Travel. Needs an account. Database: `supabase/social.sql` (applied to the
+  live project Dec 23 2026, additive only): `profiles` (username `^[a-z0-9_.]{3,20}$`, display name, colour,
+  `findable`), `friendships` (pending → accepted; only the recipient accepts; either deletes), `blocks` (ends the
+  friendship by trigger; hides search both ways), `shared` (one row per person per section `about` / `travel` /
+  `milestones` / `photos`, visibility `me` | `friends`; a `me` row must be `{}`), private bucket `shared` (friends-only
+  photo copies, 2 MB jpeg). Rules are enforced by RLS; helpers in schema `private`; `find_user(q)` = exact username only,
+  never a list. Proved by `tools/rls` (63 checks) and `tools/e2e` (31 checks, the real app against PostgREST).
+  - App: `state.sharing` (section → "friends"; missing = only me), `state.friendPhotos` (memory ids, max 12),
+    `state.blockedNames` (for the blocked list). `publishShared()` (after every save, `scheduleShare()`) writes only
+    sections set to Friends, uploads picked photos to `shared` before listing them and deletes unpicked ones after;
+    `localStorage["wanderquest.share"]` remembers what was sent. `loadSocial()` reads your profile, requests and
+    friends' shared rows. Privacy & sharing sheet (`openPrivacy()`, from the Friends tab and Settings): one Only me /
+    Friends switch per section, "Choose photos" (`openFriendPhotoPicker()`), username, blocked list,
+    "See what friends see" (`#/friend/me`). Friend page `#/friend/<id>`: stats, In common, "Ideas from X" (cities they've
+    been to that you haven't), photos (signed URLs), special stamps, where they've been, Remove / Block.
+    Invite link `#/friends/add/<username>` fills the search. Nothing is compared as a score: no rankings, ever.
+  - **Special stamps** (`milestones()`, `milestoneInfo()`, `sealsHTML()`): firsts only, as scalloped seals on the
+    Passport (after Countries and stamps): first place visited, first stamp on arrival, first country abroad (vs
+    `profile.from`), first trip to each region (not your home region), every place in a city (3+ places), first photo.
 - **Stamps** (`stampedCities()`): a city's stamp unlocks by being there, shown by the phone's
   location: arriving in the city (`checkArrival()` runs on start-up and when the app comes back on
   screen, only once location is allowed; within `cityRadiusM()` = its farthest place + 2 km, 8–30 km;

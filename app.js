@@ -16,7 +16,7 @@
   // memories: [{ id, ts, title, place, cityId, spotId, caption, photoId, verified }]
   // savedAt: when this copy last changed, used to decide which copy is newer when syncing.
   // stamps: { cityId: { ts, how: "arrived" } } – a city's stamp unlocks when the phone's location shows you've arrived.
-  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, savedAt: 0 });
+  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, savedAt: 0 });
   let state = emptyState();
 
   let hadBirthday = false; // set when old data still held a birthday, so the account copy is cleaned too
@@ -31,7 +31,7 @@
     if (profile) { profile.first = String(profile.first || ""); profile.last = String(profile.last || ""); } // edited or partial data
     const visits = s.visits || {};
     Object.values(visits).forEach(v => { if (v && typeof v === "object") delete v.points; }); // the app keeps no points
-    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, savedAt: s.savedAt || 0 };
+    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, savedAt: s.savedAt || 0 };
   }
   function load() {
     try {
@@ -606,7 +606,10 @@
     if (!user || !sbc) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(pushState, 1200);
+    scheduleSyncShare();
   }
+  // Shared sections follow your journal: redone whenever it changes (only what you've set to Friends is sent).
+  const scheduleSyncShare = () => { if (typeof scheduleShare === "function") scheduleShare(); };
   async function pushState() {
     if (!user || !sbc || !state.profile) return;
     if (syncing) { syncAgain = true; return; }
@@ -640,6 +643,8 @@
     await clearLocalPhotos().catch(() => {});
     urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear();
     syncMeta = { uid: null, pushedAt: 0, uploaded: [] }; saveSyncMeta();
+    resetSocial(); shareMeta = { uid: null, rows: {} }; saveShareMeta(); // friends list and sharing bookkeeping belong to the account
+    try { sessionStorage.removeItem("wanderquest.invite"); } catch (e) { /* ignore */ }
   }
 
   async function uploadPhoto(id, blob) {
@@ -713,7 +718,13 @@
   }
 
   // On start: show this device's copy right away, then bring it up to date with the account.
+  // Pages that need to know whether you're logged in (Friends) wait for this first check.
+  let cloudChecked = false, cloudCheckedResolve;
+  const cloudReady = new Promise(r => { cloudCheckedResolve = r; });
   async function startCloud() {
+    try { await startCloudInner(); } finally { cloudChecked = true; cloudCheckedResolve(); }
+  }
+  async function startCloudInner() {
     if (!sbc) return;
     let session = null;
     try { session = (await sbc.auth.getSession()).data.session; } catch (e) { /* offline */ }
@@ -737,6 +748,7 @@
       } else setSyncStatus("saved");
       uploadPendingPhotos();
       forgetBirthday();
+      loadSocial(); // your username and friends; also brings shared sections up to date
     } catch (e) { setSyncStatus("offline"); }
   }
   window.addEventListener("online", () => { if (user) { if (unsynced()) pushState(); uploadPendingPhotos(); } });
@@ -2432,6 +2444,7 @@
     };
 
     const coverList = coverCities(home);
+    const ms = milestones();
     main.innerHTML = `
       <div class="v2 ppage" style="--acc:${home.accent}">
         <header class="pcover has-home">
@@ -2463,6 +2476,11 @@
           <div class="row-h"><h2>Countries and stamps</h2><span>${beenCo.size} of ${DATA.countries.length}</span></div>
           ${countryList}
         </section>
+        ${ms.length ? `
+        <section class="row">
+          <div class="row-h"><h2>Special stamps</h2><span>${ms.length}</span></div>
+          ${sealsHTML(ms)}
+        </section>` : ""}
         ${placesVisitedHTML()}
         ${hs.wishlist}
         ${hs.saved}
@@ -2541,6 +2559,618 @@
     }).join("");
   }
 
+  /* ---------------- Friends, sharing and special stamps ----------------
+     The rules are enforced by the database (supabase/social.sql), not just here:
+     - people are found only by their exact username (no browsing or listing users);
+     - a friend request has to be accepted; either person can remove it; blocking ends it both ways;
+     - each shared section (about, travel, milestones, photos) is "me" (only me) or "friends", and starts as
+       "me". An "only me" section is stored empty. Only accepted, unblocked friends can read a "friends" one;
+     - photos for friends are copies in the private "shared" bucket, readable by friends only while they are
+       picked and the photos section is set to Friends. The journal (user_data) and "photos" stay owner-only. */
+  const SHARE_SECTIONS = [
+    { id: "about", name: "Your home city", what: "Where you're studying or traveling" },
+    { id: "travel", name: "Where you've been", what: "The countries, cities and places you've visited" },
+    { id: "milestones", name: "Special stamps", what: "Your firsts, like your first country abroad" },
+    { id: "photos", name: "Photos for friends", what: "Only the photos you pick, up to 12" }
+  ];
+  const FRIEND_PHOTOS_MAX = 12;
+  const FRIENDS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.6"/><path d="M15.8 14.6c2.6-.3 4.6 1.3 5.2 4.4"/></svg>';
+  const SHARE_META_KEY = "wanderquest.share"; // { uid, rows: { section: "visibility|json" } } on this device
+  const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
+  const sharingOf = sec => (state.sharing && state.sharing[sec] === "friends") ? "friends" : "me";
+  let social = { uid: null, loaded: false, loading: null, profile: null, friends: [], incoming: [], outgoing: [], shared: {}, err: false };
+  const resetSocial = () => { social = { uid: null, loaded: false, loading: null, profile: null, friends: [], incoming: [], outgoing: [], shared: {}, err: false }; };
+  const netMsg = "Couldn't reach WanderQuest. Check your connection and try again.";
+
+  const initialsOf = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
+  const avatarHTML = (name, color, cls) => `<span class="av ${cls || ""}" style="--me:${/^#[0-9a-f]{6}$/i.test(color || "") ? color : "#4a5466"}" aria-hidden="true">${esc(initialsOf(name))}</span>`;
+  const isoOfCountry = co => co && co.flag ? [...co.flag].map(ch => String.fromCharCode(ch.codePointAt(0) - 0x1F1E6 + 65)).join("") : "";
+  const regionOf = coId => REGIONS.find(r => r.countries.includes(coId));
+
+  /* ----- Special stamps: firsts, never points or levels ----- */
+  // Each has an id that says everything needed to draw it, so a friend's copy is just ids and dates.
+  function milestones() {
+    const p = state.profile || {}, out = [];
+    const add = (id, ts) => { if (ts) out.push({ id, ts }); };
+    const visits = Object.entries(state.visits).filter(([id, v]) => SPOTS[id] && v).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
+    if (visits.length) add("place:" + visits[0][0], visits[0][1].ts);
+    const stamps = [...allStamps()].sort((a, b) => a[1].ts - b[1].ts);
+    const proved = stamps.filter(([, v]) => v.proved);
+    if (proved.length) add("stamp:" + proved[0][0], proved[0][1].ts);
+    const abroad = stamps.find(([cid]) => { const co = countryOf(cid); return co && p.from && isoOfCountry(co) !== p.from; });
+    if (abroad) add("abroad:" + coIdOf(CITIES[abroad[0]]), abroad[1].ts);
+    const homeRegion = p.city && regionOf(coIdOf(CITIES[p.city]));
+    const seenRegion = new Set();
+    stamps.forEach(([cid, v]) => {
+      const r = regionOf(coIdOf(CITIES[cid]));
+      if (!r || seenRegion.has(r.id)) return;
+      seenRegion.add(r.id);
+      if (!homeRegion || r.id !== homeRegion.id) add("region:" + r.id, v.ts);
+    });
+    const vp = visitedPlaces();
+    Object.values(CITIES).forEach(c => {
+      if (c.spots.length < 3 || !c.spots.every(s => vp.has(s.id))) return;
+      const ts = Math.max(...c.spots.map(s => (state.visits[s.id] && state.visits[s.id].ts) || (state.memories.find(m => m.spotId === s.id) || {}).ts || 0));
+      add("all:" + c.id, ts);
+    });
+    const firstPhoto = state.memories.filter(m => m.photoId).sort((a, b) => a.ts - b.ts)[0];
+    if (firstPhoto) add("photo", firstPhoto.ts);
+    return out.sort((a, b) => a.ts - b.ts);
+  }
+  // id → { title, sub, acc, icon } or null when it points at something the app no longer has.
+  function milestoneInfo(id) {
+    const [kind, ref] = String(id).split(":");
+    if (kind === "place" && SPOTS[ref]) { const s = SPOTS[ref]; return { title: "First place visited", sub: s.name, acc: cityInk(s.cityId), icon: ICON.pin }; }
+    if (kind === "stamp" && CITIES[ref]) return { title: "First stamp on arrival", sub: CITIES[ref].name, acc: cityInk(ref), icon: ICON.check };
+    if (kind === "abroad" && COUNTRY[ref]) return { title: "First country abroad", sub: COUNTRY[ref].name, acc: COUNTRY[ref].color || "#172033", flag: COUNTRY[ref].flag };
+    if (kind === "region") { const r = REGIONS.find(x => x.id === ref); if (r) return { title: `First trip to ${r.name}`, sub: "", acc: (COUNTRY[r.countries[0]] || {}).color || "#172033", icon: ICON.pin }; }
+    if (kind === "all" && CITIES[ref]) return { title: `Every place in ${CITIES[ref].name}`, sub: `All ${CITIES[ref].spots.length} places`, acc: cityInk(ref), flag: CITIES[ref].flag };
+    if (kind === "photo") return { title: "First photo in your journal", sub: "", acc: "#1f5fd6", icon: ICON.camera };
+    return null;
+  }
+  // A special stamp: a scalloped seal, unlike the round city stamps.
+  function sealSVG(info) {
+    const pts = [];
+    for (let i = 0; i < 32; i++) { const a = i * Math.PI / 16, r = i % 2 ? 50 : 56; pts.push(`${(60 + r * Math.sin(a)).toFixed(1)},${(60 - r * Math.cos(a)).toFixed(1)}`); }
+    const mid = info.flag ? `<text x="60" y="71" text-anchor="middle" font-size="30">${info.flag}</text>`
+      : `<g transform="translate(42 42) scale(1.5)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(info.icon || ICON.check).replace(/<\/?svg[^>]*>/g, "")}</g>`;
+    return `<svg viewBox="0 0 120 120" aria-hidden="true"><g style="color:${info.acc}">
+      <polygon points="${pts.join(" ")}" fill="#fff" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="60" cy="60" r="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3"/>${mid}</g></svg>`;
+  }
+  function sealsHTML(list, mine) {
+    const items = list.map(m => ({ m, info: milestoneInfo(m.id) })).filter(x => x.info);
+    if (!items.length) return "";
+    return `<div class="seals">${items.map(({ m, info }) => `
+      <div class="seal" role="group" aria-label="${esc(info.title)}${info.sub ? ", " + esc(info.sub) : ""}, ${esc(fmtDate(m.ts))}">
+        <span class="seal-art">${sealSVG(info)}</span>
+        <b>${esc(info.title)}</b>${info.sub ? `<small>${esc(info.sub)}</small>` : ""}<small class="seal-d">${esc(fmtDate(m.ts))}</small>
+      </div>`).join("")}</div>`;
+  }
+
+  /* ----- What friends can see (only sections set to Friends are ever sent) ----- */
+  function friendPhotoMems() {
+    const ids = state.friendPhotos || [];
+    return ids.map(id => state.memories.find(m => m.id === id && m.photoId)).filter(Boolean).slice(0, FRIEND_PHOTOS_MAX);
+  }
+  function sharedPayload() {
+    const p = state.profile || {};
+    return {
+      about: { city: p.city || null, mode: p.mode || null, from: p.from || null },
+      travel: { countries: [...visitedCountries()], cities: [...allStamps().keys()], places: [...visitedPlaces()] },
+      milestones: { list: milestones() },
+      photos: { ids: friendPhotoMems().map(m => m.photoId), items: friendPhotoMems().map(m => ({ id: m.photoId, title: m.title || "", cityId: m.cityId || null, spotId: m.spotId || null, ts: m.ts })) }
+    };
+  }
+  let shareMeta = { uid: null, rows: {} };
+  try { shareMeta = Object.assign(shareMeta, JSON.parse(localStorage.getItem(SHARE_META_KEY) || "{}")); } catch (e) { /* keep defaults */ }
+  const saveShareMeta = () => { try { localStorage.setItem(SHARE_META_KEY, JSON.stringify(shareMeta)); } catch (e) { /* ignore */ } };
+
+  let shareTimer = null, sharing = false, shareAgain = false;
+  function scheduleShare() {
+    if (!user || !sbc) return;
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(publishShared, 1500);
+  }
+  // Copies the picked photos into the friends-only bucket (smaller, max 2 MB each).
+  async function sharedCopy(photoId) {
+    let blob = await getPhoto(photoId).catch(() => null);
+    if (!blob) return null;
+    if (blob.size > 1900000 || blob.type !== "image/jpeg") blob = await shrinkPhoto(blob, 1280).catch(() => null);
+    return blob && blob.size <= 2000000 ? blob : null;
+  }
+  // Brings the database up to date with what you've chosen to share. Photos are added before the list
+  // that lets friends see them, and removed after it, so a friend never gets a broken photo or an extra one.
+  async function publishShared() {
+    if (!user || !sbc || !state.profile || !social.profile) return;
+    if (sharing) { shareAgain = true; return; }
+    sharing = true;
+    try {
+      if (shareMeta.uid !== user.id) { shareMeta = { uid: user.id, rows: {} }; saveShareMeta(); }
+      const pay = sharedPayload();
+      const want = SHARE_SECTIONS.map(s => {
+        const vis = sharingOf(s.id), data = vis === "friends" ? pay[s.id] : {};
+        return { section: s.id, visibility: vis, data, key: vis + "|" + JSON.stringify(data) };
+      });
+      const changed = want.filter(w => (shareMeta.rows[w.section] || "me|{}") !== w.key);
+      const photosRow = want.find(w => w.section === "photos");
+      const wantPhotos = photosRow.visibility === "friends" ? photosRow.data.ids : [];
+      let existing = null;
+      if (changed.some(w => w.section === "photos") || !shareMeta.listed) {
+        const { data, error } = await sbc.storage.from("shared").list(user.id, { limit: 100 });
+        if (error) throw error;
+        existing = (data || []).map(f => f.name.replace(/\.jpg$/, ""));
+        for (const pid of wantPhotos) {
+          if (existing.includes(pid)) continue;
+          const blob = await sharedCopy(pid);
+          if (!blob) continue;
+          const { error: upErr } = await sbc.storage.from("shared").upload(`${user.id}/${pid}.jpg`, blob, { upsert: true, contentType: "image/jpeg" });
+          if (upErr) throw upErr;
+        }
+      }
+      if (changed.length) {
+        const { error } = await sbc.from("shared").upsert(changed.map(w => ({ owner: user.id, section: w.section, visibility: w.visibility, data: w.data, updated_at: new Date().toISOString() })));
+        if (error) throw error;
+        changed.forEach(w => { shareMeta.rows[w.section] = w.key; });
+        saveShareMeta();
+      }
+      if (existing) {
+        const extra = existing.filter(pid => !wantPhotos.includes(pid));
+        if (extra.length) { const { error } = await sbc.storage.from("shared").remove(extra.map(pid => `${user.id}/${pid}.jpg`)); if (error) throw error; }
+        shareMeta.listed = true; saveShareMeta();
+      }
+      // Your name and colour as friends see them follow your profile.
+      const name = [state.profile.first, state.profile.last].filter(Boolean).join(" ").trim().slice(0, 60);
+      const color = state.profile.color || null;
+      if (name && (name !== social.profile.display_name || color !== (social.profile.color || null))) {
+        const { data, error } = await sbc.from("profiles").update({ display_name: name, color }).eq("user_id", user.id).select().maybeSingle();
+        if (!error && data) social.profile = data;
+      }
+    } catch (e) { /* offline: tried again on the next change or start */ }
+    finally {
+      sharing = false;
+      if (shareAgain) { shareAgain = false; publishShared(); }
+    }
+  }
+
+  /* ----- Loading friends ----- */
+  function loadSocial(force) {
+    if (!user || !sbc) return Promise.resolve(social);
+    if (social.uid !== user.id) resetSocial();
+    if (social.loaded && !force) return Promise.resolve(social);
+    if (social.loading) return social.loading;
+    social.loading = (async () => {
+      try {
+        const me = user.id;
+        const [{ data: prof, error: e1 }, { data: links, error: e2 }] = await Promise.all([
+          sbc.from("profiles").select("*").eq("user_id", me).maybeSingle(),
+          sbc.from("friendships").select("*")
+        ]);
+        if (e1 || e2) throw e1 || e2;
+        const other = f => f.requester === me ? f.addressee : f.requester;
+        const ids = [...new Set((links || []).map(other))];
+        let profiles = [], shared = [];
+        if (ids.length) {
+          const [r1, r2] = await Promise.all([
+            sbc.from("profiles").select("user_id,username,display_name,color").in("user_id", ids),
+            sbc.from("shared").select("owner,section,data,updated_at").in("owner", ids)
+          ]);
+          if (r1.error || r2.error) throw r1.error || r2.error;
+          profiles = r1.data || []; shared = r2.data || [];
+        }
+        const byId = Object.fromEntries(profiles.map(p => [p.user_id, p]));
+        const row = f => ({ fid: f.id, id: other(f), at: f.responded_at || f.created_at, p: byId[other(f)] || { user_id: other(f), username: "", display_name: "Someone", color: null } });
+        const sh = {};
+        shared.forEach(s => { (sh[s.owner] = sh[s.owner] || {})[s.section] = s.data || {}; });
+        Object.assign(social, {
+          uid: me, loaded: true, err: false, profile: prof || null, shared: sh,
+          friends: (links || []).filter(f => f.status === "accepted").map(row).sort((a, b) => a.p.display_name.localeCompare(b.p.display_name)),
+          incoming: (links || []).filter(f => f.status === "pending" && f.addressee === me).map(row),
+          outgoing: (links || []).filter(f => f.status === "pending" && f.requester === me).map(row)
+        });
+        if (social.profile) scheduleShare();
+      } catch (e) { social.err = true; social.loaded = false; }
+      finally { social.loading = null; }
+      return social;
+    })();
+    return social.loading;
+  }
+  const refreshFriendsPage = () => { if (/^#\/friends?(\/|$)/.test(location.hash)) { const y = window.scrollY; route(); window.scrollTo(0, y); } };
+
+  async function sendFriendRequest(p) {
+    const inc = social.incoming.find(r => r.id === p.user_id);
+    if (inc) return acceptFriend(inc.fid);
+    const { error } = await sbc.from("friendships").insert({ requester: user.id, addressee: p.user_id });
+    if (error && error.code !== "23505") { toast(netMsg); return; }
+    await loadSocial(true);
+    toast(error ? "You already have a request with them." : `Request sent to ${p.display_name}`);
+    refreshFriendsPage();
+  }
+  async function acceptFriend(fid) {
+    const { error } = await sbc.from("friendships").update({ status: "accepted", responded_at: new Date().toISOString() }).eq("id", fid);
+    if (error) { toast(netMsg); return; }
+    await loadSocial(true); toast("You're friends now"); refreshFriendsPage();
+  }
+  async function dropFriendship(fid, msg) {
+    const { error } = await sbc.from("friendships").delete().eq("id", fid);
+    if (error) { toast(netMsg); return false; }
+    await loadSocial(true); toast(msg); refreshFriendsPage(); return true;
+  }
+  async function blockPerson(p) {
+    if (!confirm(`Block ${p.display_name}? You'll stop being friends, they won't see anything you share, and neither of you can find or add the other. You can unblock them later in Privacy & sharing.`)) return false;
+    const { error } = await sbc.from("blocks").insert({ blocker: user.id, blocked: p.user_id });
+    if (error && error.code !== "23505") { toast(netMsg); return false; }
+    state.blockedNames = Object.assign({}, state.blockedNames, { [p.user_id]: p.display_name + (p.username ? " (@" + p.username + ")" : "") });
+    save();
+    await loadSocial(true); toast(`${p.display_name} is blocked`); return true;
+  }
+
+  /* ----- Your username ----- */
+  function usernameFormHTML(cur) {
+    const p = state.profile || {};
+    const suggest = cur ? cur.username : String(p.first || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "").slice(0, 14);
+    return `<form class="acct-form un-form" id="un-form" novalidate>
+        <div class="ofield"><label for="un-name">Username</label>
+          <div class="un-wrap"><span aria-hidden="true">@</span><input id="un-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" value="${esc(suggest)}" aria-describedby="un-hint"></div>
+          <span class="ohint" id="un-hint">3 to 20 letters, numbers, dots or underscores. Friends type it to find you.</span></div>
+        <label class="un-check"><input type="checkbox" id="un-find" ${!cur || cur.findable ? "checked" : ""}><span><b>Let people find me by my username</b><small>They still need you to accept before they see anything.</small></span></label>
+        <p class="form-err" id="un-err" role="alert"></p>
+        <button class="btn primary block" type="submit">${cur ? "Save" : "Choose this username"}</button>
+      </form>`;
+  }
+  function bindUsernameForm(root, done) {
+    const f = $("#un-form", root); if (!f) return;
+    const inp = $("#un-name", root);
+    inp.addEventListener("input", () => { const v = inp.value.toLowerCase().replace(/[^a-z0-9_.]/g, ""); if (v !== inp.value) inp.value = v; });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const u = inp.value.trim().toLowerCase(), err = $("#un-err", root), btn = f.querySelector("button[type=submit]");
+      if (!USERNAME_RE.test(u)) { err.textContent = "Use 3 to 20 letters, numbers, dots or underscores."; inp.focus(); return; }
+      const p = state.profile || {};
+      const row = { user_id: user.id, username: u, display_name: ([p.first, p.last].filter(Boolean).join(" ").trim() || "Traveler").slice(0, 60), color: p.color || null, findable: $("#un-find", root).checked };
+      btn.disabled = true; err.textContent = "";
+      const { data, error } = await sbc.from("profiles").upsert(row).select().maybeSingle();
+      btn.disabled = false;
+      if (error) { err.textContent = error.code === "23505" ? "That username is taken. Try another." : netMsg; return; }
+      social.profile = data; scheduleShare();
+      if (done) done(data);
+    };
+  }
+
+  /* ----- Privacy & sharing ----- */
+  function segHTML(sec) {
+    const v = sharingOf(sec);
+    return `<div class="seg2" role="radiogroup" aria-label="Who can see this">
+      <button type="button" role="radio" data-share="${sec}" data-vis="me" aria-checked="${v === "me"}">Only me</button>
+      <button type="button" role="radio" data-share="${sec}" data-vis="friends" aria-checked="${v === "friends"}">Friends</button></div>`;
+  }
+  async function openPrivacy() {
+    if (!user) {
+      openSheet(`<h2 id="sheet-title" tabindex="-1">Privacy & sharing</h2>
+        <p class="lede">Sharing with friends needs a free account. Until then, everything stays on this phone and nobody else can see it.</p>
+        <div class="stack"><button class="btn primary block" id="pv-make">Create a free account</button><a class="btn line block" href="#/login">Log in</a></div>`,
+        body => { $("#pv-make", body).onclick = openCreateAccount; });
+      return;
+    }
+    await loadSocial();
+    const blocks = social.profile ? ((await sbc.from("blocks").select("blocked,created_at")).data || []) : [];
+    const nFav = friendPhotoMems().length;
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Privacy & sharing</h2>
+      <p class="lede">Choose what friends can see. Everything starts as Only me. Your journal, notes and other photos are never shared, and people who aren't your friends see nothing.</p>
+      ${social.err ? `<p class="form-err">${netMsg}</p>` : ""}
+      ${!social.profile ? `<p class="set-h">First, choose a username</p>${usernameFormHTML(null)}` : `
+      <div class="pv-list">${SHARE_SECTIONS.map(s => `
+        <div class="pv-row">
+          <div class="pv-t"><b>${s.name}</b><small>${s.what}</small></div>
+          ${segHTML(s.id)}
+          ${s.id === "photos" ? `<button class="btn line block pv-pick" id="pv-pick">${ICON.camera} Choose photos <span>${nFav} of ${FRIEND_PHOTOS_MAX}</span></button>` : ""}
+        </div>`).join("")}
+      </div>
+      <a class="btn line block pv-preview" href="#/friend/me">See what friends see</a>
+      <p class="set-h">Your username</p>
+      <div class="set-list">
+        <button class="set-row" id="pv-un"><b>@${esc(social.profile.username)}</b><small>${social.profile.findable ? "People can find you by it" : "Hidden from search. Share your invite link instead"} · Change</small></button>
+      </div>
+      <p class="set-h">Blocked</p>
+      ${blocks.length ? `<div class="set-list">${blocks.map(b => `
+        <div class="set-row pv-block"><b>${esc((state.blockedNames || {})[b.blocked] || "Someone you blocked")}</b>
+          <button class="btn line" data-unblock="${b.blocked}">Unblock</button></div>`).join("")}</div>`
+        : `<p class="fineprint" style="padding:0">You haven't blocked anyone.</p>`}`}
+    `, body => {
+      bindUsernameForm(body, () => openPrivacy());
+      body.querySelectorAll("[data-share]").forEach(b => b.onclick = () => {
+        state.sharing = Object.assign({}, state.sharing, { [b.dataset.share]: b.dataset.vis });
+        body.querySelectorAll(`[data-share="${b.dataset.share}"]`).forEach(x => x.setAttribute("aria-checked", String(x === b)));
+        save(); scheduleShare();
+        const s = SHARE_SECTIONS.find(x => x.id === b.dataset.share);
+        toast(b.dataset.vis === "friends" ? `${s.name}: friends can see this` : `${s.name}: only you`);
+      });
+      const pick = $("#pv-pick", body); if (pick) pick.onclick = () => openFriendPhotoPicker(openPrivacy);
+      const un = $("#pv-un", body); if (un) un.onclick = () => openSheet(`<h2 id="sheet-title" tabindex="-1">Your username</h2>${usernameFormHTML(social.profile)}`, b2 => bindUsernameForm(b2, () => { toast("Username saved"); openPrivacy(); }));
+      body.querySelectorAll("[data-unblock]").forEach(b => b.onclick = async () => {
+        const { error } = await sbc.from("blocks").delete().eq("blocker", user.id).eq("blocked", b.dataset.unblock);
+        if (error) { toast(netMsg); return; }
+        if (state.blockedNames) { delete state.blockedNames[b.dataset.unblock]; save(); }
+        toast("Unblocked. You're not friends again until one of you sends a request.");
+        openPrivacy();
+      });
+    });
+  }
+  function openFriendPhotoPicker(back) {
+    const all = state.memories.filter(m => m.photoId).sort((a, b) => !!b.fav - !!a.fav || b.ts - a.ts);
+    let picked = friendPhotoMems().map(m => m.id);
+    const count = () => `${picked.length} of ${FRIEND_PHOTOS_MAX} picked`;
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Photos for friends</h2>
+      <p class="lede">Pick up to ${FRIEND_PHOTOS_MAX}. Friends see only these, and only while "Photos for friends" is set to Friends. Unpick one and it's removed for them.</p>
+      ${all.length ? `<p class="fp-count" id="fp-count" aria-live="polite">${count()}</p>
+      <div class="fp-grid">${all.map(m => `<button class="fp" data-fp="${m.id}" aria-pressed="${picked.includes(m.id)}" aria-label="${esc(m.title || "Photo")}"><img data-photo="${m.photoId}" alt="">${m.fav ? `<i class="fp-fav" aria-hidden="true">${ICON.heart}</i>` : ""}<i class="fp-check" aria-hidden="true">${ICON.check}</i></button>`).join("")}</div>
+      <button class="btn primary block fp-done" id="fp-done">Done</button>`
+      : `<p class="row-note" style="padding:0">You haven't added any photos yet. Add some to your journal first.</p>`}`, body => {
+      body.querySelectorAll("[data-fp]").forEach(b => b.onclick = () => {
+        const id = b.dataset.fp, on = picked.includes(id);
+        if (!on && picked.length >= FRIEND_PHOTOS_MAX) { toast(`You can pick up to ${FRIEND_PHOTOS_MAX}. Unpick one first.`); return; }
+        picked = on ? picked.filter(x => x !== id) : [...picked, id];
+        b.setAttribute("aria-pressed", String(!on));
+        $("#fp-count", body).textContent = count();
+      });
+      const d = $("#fp-done", body);
+      if (d) d.onclick = () => {
+        state.friendPhotos = picked; save(); scheduleShare();
+        toast(sharingOf("photos") === "friends" ? "Photos for friends updated" : "Saved. Set Photos for friends to Friends to share them.");
+        if (back) back(); else closeSheet();
+      };
+    });
+  }
+
+  /* ----- Friends tab ----- */
+  function inCommon(t) {
+    if (!t || !Array.isArray(t.countries)) return null;
+    const myCo = visitedCountries(), myCi = new Set(allStamps().keys()), myPl = visitedPlaces();
+    const co = t.countries.filter(id => COUNTRY[id] && myCo.has(id));
+    const ci = (t.cities || []).filter(id => CITIES[id] && myCi.has(id));
+    const pl = (t.places || []).filter(id => SPOTS[id] && myPl.has(id));
+    const newCities = (t.cities || []).filter(id => CITIES[id] && !myCi.has(id));
+    const newPlaces = (t.places || []).filter(id => SPOTS[id] && !myPl.has(id));
+    return { co, ci, pl, newCities, newPlaces };
+  }
+  function friendSub(f) {
+    const sh = social.shared[f.id] || {}, a = sh.about, bits = [];
+    if (a && CITIES[a.city]) bits.push(`${CITIES[a.city].flag} ${a.mode === "study" ? "Studying in" : "Based in"} ${CITIES[a.city].name}`);
+    const ic = inCommon(sh.travel);
+    if (ic && ic.co.length) bits.push(`You've both been to ${ic.co.length} ${ic.co.length === 1 ? "country" : "countries"}`);
+    return bits.join(" · ") || "@" + esc(f.p.username);
+  }
+  const inviteLink = () => `${location.origin}${location.pathname}#/friends/add/${social.profile.username}`;
+  async function shareInvite() {
+    const url = inviteLink(), text = `Add me on WanderQuest: my username is @${social.profile.username}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Add me on WanderQuest", text, url });
+      else { await navigator.clipboard.writeText(text + " " + url); toast("Invite link copied"); }
+    } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share right now."); }
+  }
+  let friendsAddName = "";
+  function viewFriends(arg, arg2) {
+    setTab("friends");
+    document.title = "Friends · WanderQuest";
+    if (arg === "add" && arg2) { friendsAddName = decodeURIComponent(arg2).toLowerCase(); try { sessionStorage.setItem("wanderquest.invite", friendsAddName); } catch (e) {} }
+    if (!friendsAddName) { try { friendsAddName = sessionStorage.getItem("wanderquest.invite") || ""; } catch (e) {} }
+    const head = sub => `<header class="fhead"><h1>Friends</h1><p>${sub}</p></header>`;
+    if (!user && !cloudChecked) { // still finding out whether you're logged in
+      main.innerHTML = `<div class="v2 fpage">${head("")}<p class="row-note" role="status">Loading your friends…</p></div>`;
+      cloudReady.then(() => { if (/^#\/friends/.test(location.hash)) viewFriends(); });
+      return;
+    }
+    if (!user) {
+      main.innerHTML = `<div class="v2 fpage">${head("See where your friends have been and find your next trip together.")}
+        <div class="fcard fempty">
+          <span class="fempty-ic" aria-hidden="true">${FRIENDS_ICON}</span>
+          <b>Friends need a free account</b>
+          <span>Your passport stays private. Friends see only what you choose to share, and only after you accept them.</span>
+          <button class="btn primary block" id="fr-make">Create a free account</button>
+          <a class="btn line block" href="#/login">Log in</a>
+        </div></div>`;
+      $("#fr-make").onclick = openCreateAccount;
+      return;
+    }
+    if (!social.loaded || social.uid !== user.id) {
+      main.innerHTML = `<div class="v2 fpage">${head("")}<p class="row-note" role="status">${social.err ? netMsg : "Loading your friends…"}</p>${social.err ? `<div class="fpad"><button class="btn line" id="fr-retry">Try again</button></div>` : ""}</div>`;
+      const r = $("#fr-retry"); if (r) r.onclick = () => { social.err = false; loadSocial(true).then(refreshFriendsPage); viewFriends(); };
+      if (!social.err) loadSocial().then(() => { if (/^#\/friends/.test(location.hash)) viewFriends(); });
+      return;
+    }
+    if (!social.profile) {
+      main.innerHTML = `<div class="v2 fpage">${head("Choose a username so friends can add you. Nothing about you is shared until you say so.")}
+        <div class="fcard">${usernameFormHTML(null)}</div></div>`;
+      bindUsernameForm(main, () => { toast("Username saved"); viewFriends(); });
+      return;
+    }
+    const me = social.profile, p = state.profile || {};
+    const sharedN = SHARE_SECTIONS.filter(s => sharingOf(s.id) === "friends").length;
+    const reqRow = r => `
+      <div class="frow frow-req">
+        ${avatarHTML(r.p.display_name, r.p.color)}
+        <span class="frow-t"><b>${esc(r.p.display_name)}</b><small>@${esc(r.p.username)}</small></span>
+        <span class="frow-acts"><button class="btn go" data-accept="${r.fid}">Accept</button><button class="btn line" data-decline="${r.fid}" aria-label="Decline ${esc(r.p.display_name)}">Decline</button></span>
+        <button class="linkish frow-block" data-blockreq="${r.id}">Block ${esc(r.p.display_name)}</button>
+      </div>`;
+    main.innerHTML = `
+      <div class="v2 fpage">
+        ${head(social.friends.length ? `${social.friends.length} ${social.friends.length === 1 ? "friend" : "friends"}` : "See where your friends have been and find your next trip together.")}
+        ${social.incoming.length ? `<div class="fgrid"><section class="fcard freqs"><h2 class="fh2">Friend requests</h2>${social.incoming.map(reqRow).join("")}</section></div>` : ""}
+        <div class="fgrid">
+          <div class="fcol">
+            <section class="fcard fme">
+              <div class="fme-top">${avatarHTML([p.first, p.last].join(" "), p.color, "av-lg")}
+                <span><b>${esc([p.first, p.last].filter(Boolean).join(" "))}</b><small>@${esc(me.username)}</small></span></div>
+              <button class="btn primary block" id="fr-invite">${ICON.share} Share my invite link</button>
+              <button class="set-row fme-priv" id="fr-privacy"><b>Privacy & sharing</b><small>${sharedN ? `Friends see ${sharedN} of ${SHARE_SECTIONS.length} sections` : "Nothing shared yet: friends see only your name"}</small></button>
+            </section>
+            <section class="fcard">
+              <h2 class="fh2">Add a friend</h2>
+              <form class="fsearch" id="fr-find" role="search">
+                <label class="visually-hidden" for="fr-q">Their username</label>
+                <div class="un-wrap"><span aria-hidden="true">@</span><input id="fr-q" placeholder="their username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" value="${esc(friendsAddName)}"></div>
+                <button class="btn primary" type="submit">Find</button>
+              </form>
+              <p class="fhint">Ask for their exact username, or send them your invite link.</p>
+              <div id="fr-result" aria-live="polite"></div>
+            </section>
+          </div>
+          <div class="fcol">
+            <section class="fcard">
+              <h2 class="fh2">Your friends</h2>
+              ${social.friends.length ? `<div class="flist">${social.friends.map(f => `
+                <a class="frow is-link" href="#/friend/${f.id}">
+                  ${avatarHTML(f.p.display_name, f.p.color)}
+                  <span class="frow-t"><b>${esc(f.p.display_name)}</b><small>${friendSub(f)}</small></span>
+                  <svg class="frow-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+                </a>`).join("")}</div>`
+              : `<p class="fnone">No friends yet. Share your invite link, or add someone by their username.</p>`}
+            </section>
+            ${social.outgoing.length ? `<section class="fcard"><h2 class="fh2">Waiting for them</h2>${social.outgoing.map(r => `
+              <div class="frow">${avatarHTML(r.p.display_name, r.p.color)}
+                <span class="frow-t"><b>${esc(r.p.display_name)}</b><small>Request sent</small></span>
+                <span class="frow-acts"><button class="btn line" data-cancel="${r.fid}">Cancel</button></span></div>`).join("")}</section>` : ""}
+          </div>
+        </div>
+      </div>`;
+    $("#fr-invite").onclick = shareInvite;
+    $("#fr-privacy").onclick = openPrivacy;
+    main.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => { b.disabled = true; acceptFriend(+b.dataset.accept); });
+    main.querySelectorAll("[data-decline]").forEach(b => b.onclick = () => { b.disabled = true; dropFriendship(+b.dataset.decline, "Request declined"); });
+    main.querySelectorAll("[data-blockreq]").forEach(b => b.onclick = async () => { const r = social.incoming.find(x => x.id === b.dataset.blockreq); if (r && await blockPerson(r.p)) viewFriends(); });
+    main.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { b.disabled = true; dropFriendship(+b.dataset.cancel, "Request cancelled"); });
+    const q = $("#fr-q"), out = $("#fr-result");
+    q.addEventListener("input", () => { const v = q.value.toLowerCase().replace(/^@/, "").replace(/[^a-z0-9_.]/g, ""); if (v !== q.value) q.value = v; });
+    const find = async () => {
+      const u = q.value.trim().toLowerCase();
+      friendsAddName = ""; try { sessionStorage.removeItem("wanderquest.invite"); } catch (e) {}
+      if (!u) return;
+      if (u === me.username) { out.innerHTML = `<p class="fnone">That's you.</p>`; return; }
+      if (!USERNAME_RE.test(u)) { out.innerHTML = `<p class="fnone">Usernames are 3 to 20 letters, numbers, dots or underscores.</p>`; return; }
+      out.innerHTML = `<p class="fnone">Looking…</p>`;
+      const { data, error } = await sbc.rpc("find_user", { q: u });
+      if (error) { out.innerHTML = `<p class="fnone">${netMsg}</p>`; return; }
+      const hit = data && data[0];
+      if (!hit) { out.innerHTML = `<p class="fnone">No one has the username @${esc(u)}. Check the spelling with them.</p>`; return; }
+      const fr = social.friends.find(f => f.id === hit.user_id), sent = social.outgoing.find(f => f.id === hit.user_id), got = social.incoming.find(f => f.id === hit.user_id);
+      out.innerHTML = `<div class="frow">${avatarHTML(hit.display_name, hit.color)}
+        <span class="frow-t"><b>${esc(hit.display_name)}</b><small>@${esc(hit.username)}</small></span>
+        <span class="frow-acts">${fr ? `<a class="btn line" href="#/friend/${hit.user_id}">Friends</a>` : sent ? `<span class="fstate">Request sent</span>` : got ? `<button class="btn go" id="fr-add">Accept</button>` : `<button class="btn go" id="fr-add">Add friend</button>`}</span></div>`;
+      const add = $("#fr-add", out); if (add) add.onclick = () => { add.disabled = true; sendFriendRequest(hit); };
+    };
+    $("#fr-find").onsubmit = e => { e.preventDefault(); find(); };
+    if (friendsAddName) find();
+  }
+
+  /* ----- A friend's page (and "See what friends see" for your own) ----- */
+  async function viewFriend(id) {
+    setTab("friends");
+    if (!user && !cloudChecked) { main.innerHTML = `<div class="v2 fpage"><p class="row-note" role="status">Loading…</p></div>`; await cloudReady; if (!location.hash.startsWith("#/friend/")) return; }
+    if (!user) return go("#/friends");
+    const self = id === "me";
+    if (!social.loaded) { main.innerHTML = `<div class="v2 fpage"><p class="row-note" role="status">Loading…</p></div>`; await loadSocial(); if (!location.hash.startsWith("#/friend/")) return; }
+    let prof, sh = {}, photoUrls = {}, friend = null;
+    if (self) {
+      if (!social.profile) return go("#/friends");
+      const pay = sharedPayload();
+      SHARE_SECTIONS.forEach(s => { if (sharingOf(s.id) === "friends") sh[s.id] = pay[s.id]; });
+      prof = social.profile;
+      (sh.photos ? friendPhotoMems() : []).forEach(m => { photoUrls[m.photoId] = null; });
+    } else {
+      friend = social.friends.find(f => f.id === id);
+      if (!friend) {
+        main.innerHTML = `<div class="v2 fpage"><header class="fhead"><a class="fback" href="#/friends">${ICON.back} Friends</a><h1>Not on your friends list</h1><p>You can only see people who have accepted your friend request.</p></header></div>`;
+        return;
+      }
+      prof = friend.p;
+      main.innerHTML = `<div class="v2 fpage"><header class="fhead"><a class="fback" href="#/friends">${ICON.back} Friends</a><h1>${esc(prof.display_name)}</h1></header><p class="row-note" role="status">Loading…</p></div>`;
+      const { data, error } = await sbc.from("shared").select("section,data").eq("owner", id);
+      if (!location.hash.startsWith("#/friend/" + id)) return;
+      if (error) { main.querySelector("[role=status]").textContent = netMsg; return; }
+      (data || []).forEach(r => { sh[r.section] = r.data || {}; });
+      social.shared[id] = sh;
+      const items = (sh.photos && Array.isArray(sh.photos.items)) ? sh.photos.items.slice(0, FRIEND_PHOTOS_MAX) : [];
+      if (items.length) {
+        const { data: urls } = await sbc.storage.from("shared").createSignedUrls(items.map(x => `${id}/${x.id}.jpg`), 3600);
+        (urls || []).forEach((u, i) => { if (u && u.signedUrl) photoUrls[items[i].id] = u.signedUrl; });
+      }
+    }
+    const first = String(prof.display_name || "").split(" ")[0] || "They";
+    const a = sh.about, t = sh.travel && Array.isArray(sh.travel.countries) ? sh.travel : null;
+    const ic = !self && t ? inCommon(t) : null;
+    const msList = sh.milestones && Array.isArray(sh.milestones.list) ? sh.milestones.list : [];
+    const items = self ? (sh.photos ? friendPhotoMems().map(m => ({ id: m.photoId, title: m.title, cityId: m.cityId, mem: m.id })) : [])
+      : (sh.photos && Array.isArray(sh.photos.items) ? sh.photos.items.filter(x => photoUrls[x.id]) : []);
+    const coChips = ids => `<div class="fchips">${ids.filter(i => COUNTRY[i]).map(i => `<button class="fchip" data-country="${i}"><span aria-hidden="true">${COUNTRY[i].flag}</span> ${esc(COUNTRY[i].name)}</button>`).join("")}</div>`;
+    const cityChips = ids => `<div class="fchips">${ids.filter(i => CITIES[i]).map(i => `<a class="fchip" href="#/city/${i}"><span aria-hidden="true">${CITIES[i].flag}</span> ${esc(CITIES[i].name)}</a>`).join("")}</div>`;
+    const nothing = !a && !t && !msList.length && !items.length;
+    const homeC = a && CITIES[a.city];
+    main.innerHTML = `
+      <div class="v2 fpage fprof">
+        <header class="fhead fprof-h">
+          <a class="fback" href="${self ? "#/friends" : "#/friends"}">${ICON.back} Friends</a>
+          ${self ? `<p class="fpreview">This is what your friends see. Change it in <button class="linkish" id="fp-priv">Privacy & sharing</button>.</p>` : ""}
+          <div class="fprof-who">${avatarHTML(prof.display_name, prof.color, "av-xl")}
+            <div><h1>${esc(prof.display_name)}</h1><p>@${esc(prof.username)}${homeC ? ` · ${homeC.flag} ${a.mode === "study" ? "Studying abroad in" : "Based in"} ${esc(homeC.name)}` : ""}</p></div></div>
+          ${t ? `<div class="fstats"><div><b>${t.countries.filter(i => COUNTRY[i]).length}</b><span>countries</span></div><div><b>${(t.cities || []).filter(i => CITIES[i]).length}</b><span>cities</span></div><div><b>${(t.places || []).filter(i => SPOTS[i]).length}</b><span>places</span></div></div>` : ""}
+        </header>
+        ${nothing ? `<p class="row-note">${self ? "Friends only see your name and username right now." : `${esc(first)} hasn't shared anything else yet.`}</p>` : ""}
+        ${ic && (ic.co.length || ic.ci.length) ? `
+        <section class="row">
+          <div class="row-h"><h2>In common</h2></div>
+          <p class="row-note">You've both been to ${ic.co.length} ${ic.co.length === 1 ? "country" : "countries"}${ic.ci.length ? ` and ${ic.ci.length} ${ic.ci.length === 1 ? "city" : "cities"}` : ""}${ic.pl.length ? `, and ${ic.pl.length} of the same ${ic.pl.length === 1 ? "place" : "places"}` : ""}.</p>
+          ${coChips(ic.co)}${ic.ci.length ? cityChips(ic.ci) : ""}
+        </section>` : ""}
+        ${ic && ic.newCities.length ? `
+        <section class="row">
+          <div class="row-h"><h2>Ideas from ${esc(first)}</h2></div>
+          <p class="row-note">Cities ${esc(first)} has been to that you haven't yet.</p>
+          <div class="rail">${ic.newCities.slice(0, 12).map(cid => { const c = CITIES[cid]; const n = ic.newPlaces.filter(sid => SPOTS[sid].cityId === cid).length; return cityCard(c, n ? `${n} ${n === 1 ? "place" : "places"} ${esc(first)} visited` : esc(c.country)); }).join("")}</div>
+        </section>` : ""}
+        ${items.length ? `
+        <section class="row">
+          <div class="row-h"><h2>Photos</h2><span>${items.length}</span></div>
+          <div class="fphotos">${items.map(x => `<button class="fphoto" data-fphoto="${esc(x.id)}" aria-label="${esc(x.title || "Photo")}">${self ? `<img data-photo="${esc(x.id)}" alt="">` : `<img src="${esc(photoUrls[x.id])}" alt="">`}${x.title ? `<span>${esc(x.title)}</span>` : ""}</button>`).join("")}</div>
+        </section>` : ""}
+        ${msList.length ? `
+        <section class="row">
+          <div class="row-h"><h2>Special stamps</h2></div>
+          ${sealsHTML(msList)}
+        </section>` : ""}
+        ${t ? `
+        <section class="row">
+          <div class="row-h"><h2>Where ${self ? "you've" : esc(first) + " has"} been</h2></div>
+          ${coChips(t.countries)}
+          ${(t.cities || []).length ? cityChips(t.cities) : ""}
+        </section>` : ""}
+        ${self ? "" : `
+        <div class="fprof-acts">
+          <button class="btn line" id="fp-remove">Remove friend</button>
+          <button class="btn danger" id="fp-block">Block ${esc(first)}</button>
+        </div>`}
+      </div>`;
+    document.title = `${prof.display_name} · WanderQuest`;
+    hydratePhotos(main);
+    main.querySelectorAll("[data-country]").forEach(b => b.onclick = () => openCountry(b.dataset.country));
+    main.querySelectorAll("[data-fphoto]").forEach(b => b.onclick = () => {
+      const x = items.find(i => i.id === b.dataset.fphoto); if (!x) return;
+      const c = CITIES[x.cityId];
+      openSheet(`<img class="fbig" ${self ? `data-photo="${esc(x.id)}"` : `src="${esc(photoUrls[x.id])}"`} alt="">
+        <h2 id="sheet-title" tabindex="-1">${esc(x.title || "Photo")}</h2>${c ? `<p class="lede">${c.flag} ${esc(c.name)}</p>` : ""}`);
+    });
+    const pr = $("#fp-priv"); if (pr) pr.onclick = openPrivacy;
+    const rm = $("#fp-remove");
+    if (rm) rm.onclick = async () => {
+      if (!confirm(`Remove ${prof.display_name} from your friends? You'll stop seeing each other's shared things. You can add each other again later.`)) return;
+      if (await dropFriendship(friend.fid, `${prof.display_name} removed`)) go("#/friends");
+    };
+    const bl = $("#fp-block");
+    if (bl) bl.onclick = async () => { if (await blockPerson(prof)) go("#/friends"); };
+  }
+
   /* ---------- Settings sheet: profile, account, backup ---------- */
   // The colour behind your initials (Passport and My city). Chosen in Settings; none = the see-through default.
   const ME_COLORS = [["Blue", "#1f5fd6"], ["Teal", "#0b7f86"], ["Purple", "#6b3fc7"], ["Fuchsia", "#b0207a"], ["Red", "#c0263b"], ["Pink", "#d6457f"], ["Navy", "#172033"]];
@@ -2563,6 +3193,7 @@
       ${colorPickerHTML()}
       <div class="set-list">
         <a class="set-row" href="#/welcome/edit"><b>Edit your setup</b><small>Name, home country, city, studying or traveling</small></a>
+        <button class="set-row" id="s-priv"><b>Privacy & sharing</b><small>What friends can see. Everything starts as only you</small></button>
         ${user ? `
           <button class="set-row" id="s-pw"><b>Change password</b></button>
           <button class="set-row" id="s-out"><b>Log out</b><small>Your journal stays in your account</small></button>`
@@ -2579,6 +3210,7 @@
       on("s-make", openCreateAccount);
       on("s-export", exportBackup);
       on("s-credits", openCredits);
+      on("s-priv", openPrivacy);
       body.querySelectorAll("[data-mecolor]").forEach(b => b.addEventListener("click", () => {
         if (!state.profile) return;
         state.profile.color = b.dataset.mecolor || undefined;
@@ -3687,6 +4319,8 @@
     else if (page === "travel") viewTravel(arg);
     else if (page === "journal" || page === "passport") viewJournal();
     else if (page === "catalog") viewCatalog(arg);
+    else if (page === "friends") viewFriends(arg, h.split("/")[3]);
+    else if (page === "friend") viewFriend(arg);
     else viewJournal();
     if (changed) {
       const y = goingBack ? scrollMem[h] : null;
