@@ -2347,6 +2347,8 @@
   /* ---------- Passport ---------- */
   // The Passport banner fades through these cities (the owner's pick, Dec 2026), whatever your home city.
   const COVER_CITIES = ["budapest", "barcelona", "paris", "london", "rome", "cairo"];
+  // Home city first, then the six (without repeating home): 6 slides, or 7 when home isn't one of them.
+  const coverCities = home => [home && home.id, ...COVER_CITIES].filter((id, i, a) => id && CITIES[id] && a.indexOf(id) === i);
   function viewJournal() {
     const p = state.profile || {};
     if (!CITIES[p.city]) { // saved city isn't in the app (old backup): ask for it again, keep everything else
@@ -2429,10 +2431,11 @@
       });
     };
 
+    const coverList = coverCities(home);
     main.innerHTML = `
       <div class="v2 ppage" style="--acc:${home.accent}">
         <header class="pcover has-home">
-          <div class="pcover-show" aria-hidden="true">${COVER_CITIES.filter(id => CITIES[id]).map((id, i) => `<img class="pcover-slide" style="--i:${i}" src="${esc(bigPhoto(cityPhoto(CITIES[id])))}" alt=""${i ? ' loading="lazy"' : ""}>`).join("")}</div>
+          <div class="pcover-show" data-n="${coverList.length}" aria-hidden="true">${coverList.map((id, i) => `<img class="pcover-slide" style="--i:${i}" src="${esc(bigPhoto(cityPhoto(CITIES[id])))}" alt=""${i ? ' loading="lazy"' : ""}>`).join("")}</div>
           <div class="pcover-who">
             <button class="pcover-av" id="open-settings" ${meStyle()} aria-label="Your account and settings">${esc(initials)}</button>
             <div><span>Passport</span></div>

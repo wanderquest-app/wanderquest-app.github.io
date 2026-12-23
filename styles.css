@@ -1930,6 +1930,9 @@ i.play svg { width: 20px; height: 20px; fill: #fff; margin-left: 3px; }
   animation: pcoverFade 36s linear infinite; animation-delay: calc(var(--i) * 6s - 1.5s); }
 .pcover-slide:first-child { opacity: 1; }
 @keyframes pcoverFade { 0% { opacity: 0; } 4.2% { opacity: 1; } 16.7% { opacity: 1; } 20.9% { opacity: 0; } 100% { opacity: 0; } }
+/* seven cities (home isn't one of the six): 42s loop, same 6s per city and 1.5s fades */
+.pcover-show[data-n="7"] .pcover-slide { animation-name: pcoverFade7; animation-duration: 42s; }
+@keyframes pcoverFade7 { 0% { opacity: 0; } 3.57% { opacity: 1; } 14.29% { opacity: 1; } 17.86% { opacity: 0; } 100% { opacity: 0; } }
 .pcover.has-home::before { z-index: 1; }
 .pcover.has-home > *:not(.pcover-photo):not(.pcover-show) { position: relative; z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .pcover-slide { animation: none; opacity: 0; } .pcover-slide:first-child { opacity: 1; } }
