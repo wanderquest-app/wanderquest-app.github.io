@@ -266,7 +266,7 @@
           drawStamp(g, M + 160 + col * 370, 440 + row * 340, 130, Object.assign({}, city, { accent: lighten(city.accent) }), ((i * 37) % 21 - 10) * Math.PI / 180);
         });
       } else {
-        g.font = font(500, 34); wrap(g, "Tap “I'm here” at a place to collect its city's stamp. Verified visits show up here next time.", PAGE_W - 2 * M, 4)
+        g.font = font(500, 34); wrap(g, "Mark a place Visited while you're there to collect its city's stamp. Verified visits show up here next time.", PAGE_W - 2 * M, 4)
           .forEach((l, i) => text(g, l, M, 320 + i * 50, font(500, 34), "#cfd8ea"));
       }
       text(g, "Made with WanderQuest", M, PAGE_H - 140, font(700, 34), "#ffffff");
@@ -340,5 +340,64 @@
     return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
   }
 
-  window.WQCatalog = { render, zip, pdf };
+  /* ---------- a recap as one shareable image (1080 × 1350) ----------
+     model = { title, period, who, stats: [[n, label]], photoIds: [id], stops: [{ n, lat, lng, color }],
+               cities: [{ name, flag }], firsts: [title] } */
+  async function renderRecap(model, getBlob, geo) {
+    try { await document.fonts.load(font(800, 60)); await document.fonts.load(font(500, 30)); } catch (e) {}
+    const W = 1080, H = 1350, X = 60;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.fillStyle = INK; g.fillRect(0, 0, W, H);
+    text(g, "My WanderQuest recap", X, 96, font(700, 30), "#9fb0d0");
+    g.font = font(800, 68);
+    const lines = wrap(g, model.title, W - 2 * X, 2);
+    lines.forEach((l, i) => text(g, l, X, 176 + i * 74, font(800, 68), "#ffffff"));
+    let y = 176 + (lines.length - 1) * 74 + 52;
+    text(g, model.period, X, y, font(500, 32), "#cfd8ea");
+    y += 40;
+    // photos (up to 4), or the map when there are none
+    const box = { x: X, y, w: W - 2 * X, h: 540 };
+    const bmps = [];
+    for (const id of (model.photoIds || []).slice(0, 4)) {
+      try { const b = await getBlob(id); if (b) bmps.push(await createImageBitmap(b)); } catch (e) { /* skip */ }
+    }
+    const gap = 12;
+    if (!bmps.length) drawMap(g, geo, model.stops || [], box);
+    else if (bmps.length === 1) drawCover(g, bmps[0], box.x, box.y, box.w, box.h, 26);
+    else if (bmps.length === 2) bmps.forEach((b, i) => drawCover(g, b, box.x + i * (box.w + gap) / 2, box.y, (box.w - gap) / 2, box.h, 26));
+    else if (bmps.length === 3) {
+      const lw = Math.round(box.w * 0.58);
+      drawCover(g, bmps[0], box.x, box.y, lw, box.h, 26);
+      drawCover(g, bmps[1], box.x + lw + gap, box.y, box.w - lw - gap, (box.h - gap) / 2, 26);
+      drawCover(g, bmps[2], box.x + lw + gap, box.y + (box.h + gap) / 2, box.w - lw - gap, (box.h - gap) / 2, 26);
+    } else bmps.forEach((b, i) => drawCover(g, b, box.x + (i % 2) * (box.w + gap) / 2, box.y + Math.floor(i / 2) * (box.h + gap) / 2, (box.w - gap) / 2, (box.h - gap) / 2, 26));
+    bmps.forEach(b => b.close && b.close());
+    y += box.h + 96;
+    // the numbers
+    const stats = (model.stats || []).slice(0, 4), colW = (W - 2 * X) / Math.max(1, stats.length);
+    stats.forEach(([n, label], i) => {
+      text(g, String(n), X + i * colW, y, font(800, 72), "#ffffff");
+      text(g, label, X + i * colW, y + 42, font(500, 28), "#cfd8ea");
+    });
+    y += 118;
+    // where
+    if ((model.cities || []).length) {
+      g.font = font(600, 32);
+      const cl = wrap(g, model.cities.map(ci => `${ci.flag} ${ci.name}`).join("   "), W - 2 * X, 2);
+      cl.forEach((l, i) => text(g, l, X, y + i * 46, font(600, 32), "#ffffff"));
+      y += cl.length * 46 + 14;
+    }
+    if ((model.firsts || []).length && y < H - 150) {
+      g.font = font(500, 28);
+      const fl = wrap(g, "Firsts: " + model.firsts.join(" · "), W - 2 * X, 2);
+      fl.forEach((l, i) => text(g, l, X, y + i * 40, font(500, 28), "#9fb0d0"));
+    }
+    g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 2; g.beginPath(); g.moveTo(X, H - 100); g.lineTo(W - X, H - 100); g.stroke();
+    text(g, model.who || "", X, H - 52, font(700, 30), "#ffffff");
+    text(g, "wanderquest-app.github.io", W - X, H - 52, font(500, 26), "#9fb0d0", "right");
+    return new Promise(res => c.toBlob(res, "image/jpeg", 0.9));
+  }
+
+  window.WQCatalog = { render, zip, pdf, renderRecap, drawMap };
 })();

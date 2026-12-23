@@ -16,7 +16,7 @@
   // memories: [{ id, ts, title, place, cityId, spotId, caption, photoId, verified }]
   // savedAt: when this copy last changed, used to decide which copy is newer when syncing.
   // stamps: { cityId: { ts, how: "arrived" } } – a city's stamp unlocks when the phone's location shows you've arrived.
-  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, savedAt: 0 });
+  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], savedAt: 0 });
   let state = emptyState();
 
   let hadBirthday = false; // set when old data still held a birthday, so the account copy is cleaned too
@@ -31,7 +31,7 @@
     if (profile) { profile.first = String(profile.first || ""); profile.last = String(profile.last || ""); } // edited or partial data
     const visits = s.visits || {};
     Object.values(visits).forEach(v => { if (v && typeof v === "object") delete v.points; }); // the app keeps no points
-    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, savedAt: s.savedAt || 0 };
+    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], savedAt: s.savedAt || 0 };
   }
   function load() {
     try {
@@ -2386,7 +2386,6 @@
     const jMems = mems.filter(m => m.photoId || m.videoId || (m.caption || "").trim()).sort((a, b) => !!(b.photoId || b.videoId) - !!(a.photoId || a.videoId) || b.ts - a.ts);
     const photos = mems.filter(m => m.photoId);
     const favs = photos.filter(m => m.fav);
-    const trips = tripsList().filter(x => x.key !== "all" && x.items.some(m => m.photoId));
 
     // Favorites drift across the screen (a still, swipeable row when reduced motion is on).
     // With no favorites yet, show your latest photos and say how to pin them.
@@ -2491,15 +2490,7 @@
           <span>Create a free account so your stamps and photos are safe if you lose it.</span>
           <em class="safe-go">Create a free account ›</em>
         </button>` : ""}
-        ${trips.length ? `
-        <section class="row">
-          <div class="row-h"><h2>Trip catalogs</h2><a class="row-link" href="#/catalog">See all</a></div>
-          <div class="rail">${trips.slice(0, 8).map(x => `
-            <a class="cat-card" href="#/catalog/${x.key}">
-              ${coverOf(x) ? `<img data-photo="${coverOf(x)}" alt="">` : ""}
-              <span class="cat-card-t"><b>${esc(x.title)}</b><small>${esc(tripDates(x))} · ${tripStats(x).photos} ${tripStats(x).photos === 1 ? "photo" : "photos"}</small></span>
-            </a>`).join("")}</div>
-        </section>` : ""}
+        ${recapCardHTML()}
         <section class="row">
           <div class="row-h"><h2>Journal</h2><span class="row-btns"><button class="pill-btn" id="add-photos">${ICON.camera} Photos</button><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></span></div>
           ${jMems.length ? `<div class="collage">${journalTiles(jMems)}</div>`
@@ -4165,6 +4156,204 @@
     return files.length ? lib.zip(files) : null;
   }
 
+  /* ---------------- Recap ----------------
+     Made on this device from your own journal each time it's opened: nothing extra is stored except
+     what you chose to leave out (state.recapHidden: "c:<city>", "s:<place>", "m:<memory>"). Only you see
+     it; it leaves the phone only when you save or share the image. */
+  const RECAP_PERIODS = [["since", "Since you arrived"], ["month", "This month"], ["lastmonth", "Last month"], ["custom", "Pick dates"]];
+  const fromIsoDay = s => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+  function recapStart() {
+    const ts = [];
+    Object.values(state.visits).forEach(v => v && v.ts && ts.push(v.ts));
+    state.memories.forEach(m => m.ts && ts.push(m.ts));
+    allStamps().forEach(v => v.ts && ts.push(v.ts));
+    const p = state.profile || {};
+    if (p.mode === "travel" && p.tripFrom) ts.push(new Date(p.tripFrom + "T00:00").getTime());
+    return ts.length ? Math.min(...ts) : (p.createdAt > 1 ? p.createdAt : Date.now());
+  }
+  function recapRange(key) {
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    const endOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+    const p = state.profile || {};
+    if (key === "month") return { key, a: new Date(y, m, 1).getTime(), b: endOfDay(now), title: now.toLocaleDateString(undefined, { month: "long", year: "numeric" }) };
+    if (key === "lastmonth") { const a = new Date(y, m - 1, 1); return { key, a: a.getTime(), b: new Date(y, m, 1).getTime() - 1, title: a.toLocaleDateString(undefined, { month: "long", year: "numeric" }) }; }
+    const c = /^c(\d{8})-(\d{8})$/.exec(key || "");
+    if (c) { const a = fromIsoDay(c[1]), b = fromIsoDay(c[2]); if (a <= b) return { key, a: a.getTime(), b: endOfDay(b), title: "Your recap" }; }
+    const a = new Date(recapStart()); a.setHours(0, 0, 0, 0);
+    return { key: "since", a: a.getTime(), b: endOfDay(now), title: p.mode === "study" ? "Your semester so far" : "Your trip so far" };
+  }
+  const recapHid = () => new Set(state.recapHidden || []);
+  // Everything in a period, before (all) and after (kept) taking out what you've hidden.
+  function recapData(r, ignoreHidden) {
+    const hid = ignoreHidden ? new Set() : recapHid();
+    const inR = ts => ts >= r.a && ts <= r.b;
+    const cityOk = id => CITIES[id] && !hid.has("c:" + id);
+    const visits = Object.entries(state.visits).filter(([id, v]) => SPOTS[id] && v && inR(v.ts || 0) && cityOk(SPOTS[id].cityId) && !hid.has("s:" + id))
+      .map(([id, v]) => ({ spotId: id, ts: v.ts, verified: !!v.verified }));
+    const mems = state.memories.filter(m => inR(m.ts || 0) && !hid.has("m:" + m.id) && (!m.cityId || cityOk(m.cityId)) && (!m.spotId || !hid.has("s:" + m.spotId)) && (m.photoId || m.videoId || (m.caption || "").trim() || m.spotId));
+    const firstAt = new Map(); // city → first time in this period
+    const seen = (cid, ts) => { if (cityOk(cid) && (!firstAt.has(cid) || ts < firstAt.get(cid))) firstAt.set(cid, ts); };
+    allStamps().forEach((v, cid) => { if (inR(v.ts)) seen(cid, v.ts); });
+    visits.forEach(v => seen(SPOTS[v.spotId].cityId, v.ts));
+    mems.forEach(m => m.cityId && seen(m.cityId, m.ts));
+    const stops = [...firstAt].sort((x, y) => x[1] - y[1]).map(([id, ts]) => ({ id, ts }));
+    const countries = [...new Set(stops.map(s => coIdOf(CITIES[s.id])).filter(Boolean))];
+    const places = new Set(visits.map(v => v.spotId)); mems.forEach(m => m.spotId && SPOTS[m.spotId] && places.add(m.spotId));
+    const photos = mems.filter(m => m.photoId).sort((x, y) => !!y.fav - !!x.fav || x.ts - y.ts);
+    const notes = mems.filter(m => !m.photoId && (m.caption || "").trim());
+    let km = 0;
+    for (let i = 1; i < stops.length; i++) { const p0 = CITIES[stops[i - 1].id], p1 = CITIES[stops[i].id]; km += distanceM(p0.lat, p0.lng, p1.lat, p1.lng) / 1000; }
+    const firsts = milestones().filter(x => inR(x.ts) && (() => { const [k, ref] = x.id.split(":"); return !(k === "place" && hid.has("s:" + ref)) && !((k === "stamp" || k === "all") && hid.has("c:" + ref)); })());
+    // timeline: one line per day, with its places, cities and photos
+    const days = new Map();
+    const dayOf = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); const k = d.getTime(); if (!days.has(k)) days.set(k, { ts: k, cities: new Set(), places: new Set(), photos: 0, notes: 0 }); return days.get(k); };
+    visits.forEach(v => { const d = dayOf(v.ts); d.places.add(v.spotId); d.cities.add(SPOTS[v.spotId].cityId); });
+    mems.forEach(m => { const d = dayOf(m.ts); if (m.spotId && SPOTS[m.spotId]) d.places.add(m.spotId); if (m.cityId && CITIES[m.cityId]) d.cities.add(m.cityId); if (m.photoId) d.photos++; else if ((m.caption || "").trim()) d.notes++; });
+    stops.forEach(s => dayOf(s.ts).cities.add(s.id));
+    const timeline = [...days.values()].sort((x, y) => x.ts - y.ts);
+    return { visits, mems, stops, countries, places, photos, notes, km: Math.round(km), firsts, timeline };
+  }
+  const recapPeriodText = r => {
+    const a = new Date(r.a), b = new Date(Math.min(r.b, Date.now()));
+    const sameYear = a.getFullYear() === b.getFullYear();
+    return `${a.toLocaleDateString(undefined, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })} – ${b.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  };
+  const recapStats = d => [[d.places.size, d.places.size === 1 ? "place" : "places"], [d.stops.length, d.stops.length === 1 ? "city" : "cities"], [d.countries.length, d.countries.length === 1 ? "country" : "countries"], [d.photos.length, d.photos.length === 1 ? "photo" : "photos"]];
+
+  // The Passport's way in: a card for "since you arrived".
+  function recapCardHTML() {
+    const r = recapRange("since"), d = recapData(r);
+    if (!d.places.size && !d.stops.length && !d.photos.length) return "";
+    const cover = d.photos[0];
+    return `<section class="row">
+        <div class="row-h"><h2>Your recap</h2><a class="row-link" href="#/catalog">Trip catalogs</a></div>
+        <a class="recap-card" href="#/recap/since">
+          ${cover ? `<img data-photo="${cover.photoId}" alt="">` : `<img src="${esc(cityPhoto(CITIES[d.stops[0] ? d.stops[0].id : state.profile.city]))}" alt="">`}
+          <span class="recap-card-t"><small>${esc(recapPeriodText(r))}</small><b>${esc(r.title)}</b>
+            <span>${recapStats(d).filter(x => x[0]).map(([n, l]) => `${n} ${l}`).join(" · ")}</span>
+            <em>See your recap ›</em></span>
+        </a>
+      </section>`;
+  }
+
+  let recapEditing = false;
+  function viewRecap(key) {
+    setTab("journal");
+    const r = recapRange(key || "since");
+    document.title = "Recap · WanderQuest";
+    const d = recapData(r);
+    const all = recapData(r, true);
+    const hidN = (state.recapHidden || []).length;
+    const p = state.profile || {};
+    const chips = `<div class="seg-chips" role="radiogroup" aria-label="Which period">${RECAP_PERIODS.map(([k, n]) => {
+      const on = k === "custom" ? /^c\d/.test(r.key) : r.key === k;
+      return `<button role="radio" aria-checked="${on}" data-rper="${k}">${n}</button>`; }).join("")}</div>`;
+    const custom = `<form class="recap-dates" id="rc-dates" ${/^c\d/.test(r.key) ? "" : "hidden"}>
+        <label>From<input type="date" id="rc-a" value="${new Date(r.a).toISOString().slice(0, 10)}"></label>
+        <label>To<input type="date" id="rc-b" value="${new Date(Math.min(r.b, Date.now()) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></label>
+        <button class="btn primary" type="submit">Show</button></form>`;
+    const empty = !d.places.size && !d.stops.length && !d.photos.length && !d.notes.length;
+    const monthName = ts => new Date(ts).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    let lastMonth = "";
+    const tl = d.timeline.map(day => {
+      const mh = monthName(day.ts); const head = mh !== lastMonth ? `<li class="tl-m">${esc(mh)}</li>` : ""; lastMonth = mh;
+      const cities = [...day.cities].filter(id => CITIES[id]);
+      const places = [...day.places].filter(id => SPOTS[id]);
+      return `${head}<li class="tl-d" style="--acc:${cities[0] ? CITIES[cities[0]].accent : "#172033"}">
+        <span class="tl-date">${esc(new Date(day.ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}</span>
+        <span class="tl-what"><b>${cities.map(id => `${CITIES[id].flag} ${esc(CITIES[id].name)}`).join(", ") || "Somewhere new"}</b>
+        ${places.length ? `<small>${places.map(id => esc(SPOTS[id].name)).join(", ")}</small>` : ""}
+        ${day.photos || day.notes ? `<small>${[day.photos ? `${day.photos} ${day.photos === 1 ? "photo" : "photos"}` : "", day.notes ? `${day.notes} ${day.notes === 1 ? "note" : "notes"}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></li>`;
+    }).join("");
+    const trips = tripsList().filter(x => x.key !== "all" && x.items.some(m => m.photoId) && x.end >= r.a && x.start <= r.b && !(x.cities.length && x.cities.every(id => recapHid().has("c:" + id))));
+
+    const editHTML = () => {
+      const hid = recapHid();
+      const tog = (key, label, sub) => `<button class="rx" data-rx="${key}" aria-pressed="${!hid.has(key)}"><i aria-hidden="true">${ICON.check}</i><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ""}</span></button>`;
+      const cityKeys = [...new Set(all.stops.map(s => s.id))];
+      return `<div class="recap-edit">
+        <p class="row-note">Tap anything to leave it out of your recap and the image. Nothing is deleted from your journal.</p>
+        ${cityKeys.length ? `<h3>Cities</h3><div class="rx-list">${cityKeys.map(id => tog("c:" + id, `${CITIES[id].flag} ${esc(CITIES[id].name)}`, esc(CITIES[id].country))).join("")}</div>` : ""}
+        ${all.places.size ? `<h3>Places</h3><div class="rx-list">${[...all.places].map(id => tog("s:" + id, esc(SPOTS[id].name), esc(CITIES[SPOTS[id].cityId].name))).join("")}</div>` : ""}
+        ${all.photos.length ? `<h3>Photos</h3><div class="fp-grid">${all.photos.map(m => `<button class="fp" data-rx="m:${m.id}" aria-pressed="${!hid.has("m:" + m.id)}" aria-label="${esc(m.title || "Photo")}"><img data-photo="${m.photoId}" alt=""><i class="fp-check" aria-hidden="true">${ICON.check}</i></button>`).join("")}</div>` : ""}
+        <button class="btn primary block" id="rc-done">Done</button>
+      </div>`;
+    };
+
+    main.innerHTML = `
+      <div class="v2 rpage">
+        <header class="fhead rhead">
+          <a class="fback" href="#/journal">${ICON.back} Passport</a>
+          <h1>${esc(r.title)}</h1>
+          <p>${esc(recapPeriodText(r))}</p>
+        </header>
+        <div class="rtools">${chips}${custom}</div>
+        <p class="recap-private">${ICON.check}<span>Only you can see this. It leaves your phone only if you save or share the image.</span></p>
+        ${recapEditing ? editHTML() : empty ? `<div class="fcard fempty rc-empty"><b>Nothing logged in this period yet</b><span>Mark places Visited and add photos, and they'll show up here.</span></div>` : `
+        <div class="rgrid">
+          <div class="rcol">
+            <div class="rstats">${recapStats(d).map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}${d.km >= 50 ? `<div class="rstat-km"><b>${d.km.toLocaleString()} km</b><span>between cities, as the crow flies</span></div>` : ""}</div>
+            <div class="racts">
+              <button class="btn primary" id="rc-img">${ICON.share} Save as image</button>
+              <button class="btn line" id="rc-edit">Choose what's included${hidN ? ` <span class="rc-n">${hidN} left out</span>` : ""}</button>
+            </div>
+            ${d.stops.length ? `<section class="rsec"><h2>Where you went</h2><canvas class="rmap" id="rc-map" width="1200" height="760" role="img" aria-label="Map of ${d.stops.map(s => CITIES[s.id].name).join(", ")}"></canvas>
+              <ol class="rstops">${d.stops.map((s, i) => `<li><a href="#/city/${s.id}" style="--acc:${CITIES[s.id].accent}"><i>${i + 1}</i>${CITIES[s.id].flag} ${esc(CITIES[s.id].name)}<small>${esc(new Date(s.ts).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</small></a></li>`).join("")}</ol></section>` : ""}
+            ${d.firsts.length ? `<section class="rsec"><h2>Firsts</h2>${sealsHTML(d.firsts)}</section>` : ""}
+          </div>
+          <div class="rcol">
+            ${d.photos.length ? `<section class="rsec"><h2>Photos</h2><div class="rphotos">${d.photos.slice(0, 13).map((m, i) => `<button class="rph${i === 0 ? " is-big" : ""}" data-memory="${m.id}"><img data-photo="${m.photoId}" alt="${esc(m.title || "")}"></button>`).join("")}</div>${d.photos.length > 13 ? `<p class="row-note">and ${d.photos.length - 13} more in your journal</p>` : ""}</section>` : ""}
+            ${tl ? `<section class="rsec"><h2>Timeline</h2><ol class="tl">${tl}</ol></section>` : ""}
+          </div>
+        </div>
+        ${trips.length ? `<section class="row"><div class="row-h"><h2>Trip catalogs</h2><a class="row-link" href="#/catalog">See all</a></div>
+          <p class="row-note">A printable book of each trip, with a map and all its photos.</p>
+          <div class="rail">${trips.slice(0, 8).map(x => `<a class="cat-card" href="#/catalog/${x.key}">${coverOf(x) ? `<img data-photo="${coverOf(x)}" alt="">` : ""}<span class="cat-card-t"><b>${esc(x.title)}</b><small>${esc(tripDates(x))}</small></span></a>`).join("")}</div></section>` : ""}`}
+      </div>`;
+    hydratePhotos(main);
+    main.querySelectorAll("[data-rper]").forEach(b => b.onclick = () => {
+      if (b.dataset.rper === "custom") { $("#rc-dates").hidden = false; main.querySelectorAll("[data-rper]").forEach(x => x.setAttribute("aria-checked", String(x === b))); $("#rc-a").focus(); return; }
+      recapEditing = false; go("#/recap/" + b.dataset.rper);
+    });
+    $("#rc-dates").onsubmit = e => {
+      e.preventDefault();
+      const a = $("#rc-a").value, b = $("#rc-b").value;
+      if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; }
+      go(`#/recap/c${a.replace(/-/g, "")}-${b.replace(/-/g, "")}`);
+    };
+    const ed = $("#rc-edit"); if (ed) ed.onclick = () => { recapEditing = true; viewRecap(r.key); };
+    const done = $("#rc-done"); if (done) done.onclick = () => { recapEditing = false; viewRecap(r.key); window.scrollTo(0, 0); };
+    main.querySelectorAll("[data-rx]").forEach(b => b.onclick = () => {
+      const k = b.dataset.rx, set = recapHid();
+      if (set.has(k)) set.delete(k); else set.add(k);
+      state.recapHidden = [...set]; save();
+      b.setAttribute("aria-pressed", String(!set.has(k)));
+    });
+    const mapEl = $("#rc-map");
+    if (mapEl) Promise.all([loadCatalogLib(), loadGeo()]).then(([lib, geo]) => {
+      if (!document.body.contains(mapEl) || !lib.drawMap) return;
+      lib.drawMap(mapEl.getContext("2d"), geo, d.stops.map((s, i) => ({ n: i + 1, lat: CITIES[s.id].lat, lng: CITIES[s.id].lng, color: CITIES[s.id].accent })), { x: 0, y: 0, w: mapEl.width, h: mapEl.height });
+    }).catch(() => { mapEl.remove(); });
+    const img = $("#rc-img");
+    if (img) img.onclick = async () => {
+      img.disabled = true; const label = img.innerHTML; img.textContent = "Making your image…";
+      try {
+        const [lib, geo] = await Promise.all([loadCatalogLib(), loadGeo()]);
+        const blob = await lib.renderRecap({
+          title: r.title, period: recapPeriodText(r), who: [p.first, p.last].filter(Boolean).join(" "),
+          stats: recapStats(d).filter(x => x[0]).concat(d.km >= 50 ? [[d.km.toLocaleString(), "km travelled"]] : []).slice(0, 4),
+          photoIds: d.photos.slice(0, 4).map(m => m.photoId),
+          stops: d.stops.map((s, i) => ({ n: i + 1, lat: CITIES[s.id].lat, lng: CITIES[s.id].lng, color: CITIES[s.id].accent })),
+          cities: d.stops.slice(0, 14).map(s => ({ name: CITIES[s.id].name, flag: CITIES[s.id].flag })),
+          firsts: d.firsts.map(x => (milestoneInfo(x.id) || {}).title).filter(Boolean).slice(0, 4)
+        }, getPhoto, geo);
+        const how = await shareOrDownload(blob, fileSafe(`WanderQuest ${r.title} ${recapPeriodText(r)}`) + ".jpg", r.title);
+        if (how === "downloaded") toast("Image saved to your downloads");
+      } catch (e) { toast("Couldn't make the image. Try again."); }
+      img.disabled = false; img.innerHTML = label;
+    };
+  }
+
   function viewCatalog(key) {
     setTab("journal");
     const trips = tripsList();
@@ -4319,6 +4508,7 @@
     else if (page === "travel") viewTravel(arg);
     else if (page === "journal" || page === "passport") viewJournal();
     else if (page === "catalog") viewCatalog(arg);
+    else if (page === "recap") viewRecap(arg);
     else if (page === "friends") viewFriends(arg, h.split("/")[3]);
     else if (page === "friend") viewFriend(arg);
     else viewJournal();

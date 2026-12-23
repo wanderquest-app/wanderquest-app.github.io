@@ -200,4 +200,5 @@ async def main():
         check(not [e for e in errs if "favicon" not in e and "Failed to load resource" not in e], "No page errors")
         await b.close()
     print("FAILS:", fails)
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

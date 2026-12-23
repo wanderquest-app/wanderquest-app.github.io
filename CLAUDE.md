@@ -14,7 +14,7 @@ must stay `wanderquest-app.github.io`, which is what serves it at the root addre
 
 Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 
-- `index.html` – shell: tab bar (Passport, My city, Explore, Travel), bottom sheet, toast
+- `index.html` – shell: tab bar (Passport, My city, Explore, Friends, Travel; a side menu from 1024px wide, with a "WQ" mark), bottom sheet, toast
 - `app.js` – everything else: hash router, views, sheets, visits, journal, photo locations, trips, backup
 - `catalog.js` – trip catalog maker, loaded only when used: draws pages on a canvas and writes the PDF
   (one JPEG per page, so every script prints) and the photo ZIP by hand; no libraries
@@ -31,7 +31,8 @@ Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 - `manifest.json`, `icons/` – install to home screen
 
 Routes: `#/welcome` (onboarding; `#/welcome/edit` to edit), `#/login`, `#/home`, `#/explore`,
-`#/city/<id>`, `#/travel[/<toCityId>]`, `#/journal` (Passport; `#/passport` works too), `#/catalog[/<tripKey>]`.
+`#/city/<id>`, `#/travel[/<toCityId>]`, `#/journal` (Passport; `#/passport` works too), `#/catalog[/<tripKey>]`, `#/recap[/since|month|lastmonth|c<YYYYMMDD>-<YYYYMMDD>]`,
+`#/friends[/add/<username>]`, `#/friend/<userId|me>`.
 `#/plan` redirects to Home. **The app opens on the Passport** (no hash, after setup, after log in);
 the old Home is the "My city" tab (`#/home`).
 
@@ -135,7 +136,7 @@ photo "rails" that scroll across the screen.
   Your wishlist → Saved places (or Start your list) → account reminder (Where next and Good to know were removed
   from the Passport on Dec 23 2026 because My city already has them; keep them only on My city) (only when
   not logged in; `startCloud()` removes it once a saved login is found, since the page is drawn before that) →
-  Trip catalogs rail → Journal collage ("Photos" adds many, "Note"; only entries with a photo, video or note,
+  Your recap card → Journal collage ("Photos" adds many, "Note"; only entries with a photo, video or note,
   photos first, newest first; empty visit entries are left out and still show under Places visited).
 - **My city stays its own tab** (`viewHome()`, `#/home`); don't remove or merge it. **It follows the
   city you're in** (Dec 2026): `currentCity()` from `localStorage["wanderquest.here"]` (this device only,
@@ -214,6 +215,17 @@ photo "rails" that scroll across the screen.
   - **Special stamps** (`milestones()`, `milestoneInfo()`, `sealsHTML()`): firsts only, as scalloped seals on the
     Passport (after Countries and stamps): first place visited, first stamp on arrival, first country abroad (vs
     `profile.from`), first trip to each region (not your home region), every place in a city (3+ places), first photo.
+- **Recap** (Dec 23 2026, `viewRecap()`, `#/recap/...`): made on the device from the journal each time (no copies
+  stored). Periods: Since you arrived (default; "Your semester so far" / "Your trip so far"), This month, Last month,
+  Pick dates. Shows places / cities / countries / photos, km between cities (as the crow flies, only from 50 km), a map
+  (catalog.js `drawMap`), numbered city stops, firsts (special stamps), photos and a day-by-day timeline (notes are
+  counted, never printed). "Choose what's included" hides cities, places or photos (`state.recapHidden`:
+  `c:` / `s:` / `m:` keys; the journal is untouched). "Save as image" = catalog.js `renderRecap()` (1080×1350 JPEG,
+  share sheet on phones). Private: nothing leaves the phone unless you save or share the image. The Passport's
+  "Your recap" card (`recapCardHTML()`) replaced its Trip catalogs rail; catalogs are reached from that card's
+  "Trip catalogs" link and the recap page.
+- **Layout by screen** (Dec 23 2026): phones keep the bottom tabs; from 760px the Friends page and recap use two
+  columns; from 1024px the tabs become a left side menu (`--rail` 112px) and `--edge` centres content in what's left.
 - **Stamps** (`stampedCities()`): a city's stamp unlocks by being there, shown by the phone's
   location: arriving in the city (`checkArrival()` runs on start-up and when the app comes back on
   screen, only once location is allowed; within `cityRadiusM()` = its farthest place + 2 km, 8–30 km;
