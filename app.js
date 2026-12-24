@@ -16,7 +16,7 @@
   // memories: [{ id, ts, title, place, cityId, spotId, caption, photoId, verified }]
   // savedAt: when this copy last changed, used to decide which copy is newer when syncing.
   // stamps: { cityId: { ts, how: "arrived" } } – a city's stamp unlocks when the phone's location shows you've arrived.
-  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, savedAt: 0 });
+  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, dayNotes: {}, journalView: "days", savedAt: 0 });
   let state = emptyState();
 
   let hadBirthday = false; // set when old data still held a birthday, so the account copy is cleaned too
@@ -31,7 +31,7 @@
     if (profile) { profile.first = String(profile.first || ""); profile.last = String(profile.last || ""); } // edited or partial data
     const visits = s.visits || {};
     Object.values(visits).forEach(v => { if (v && typeof v === "object") delete v.points; }); // the app keeps no points
-    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, savedAt: s.savedAt || 0 };
+    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, dayNotes: (s.dayNotes && typeof s.dayNotes === "object") ? Object.fromEntries(Object.entries(s.dayNotes).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim())) : {}, journalView: s.journalView === "photos" ? "photos" : "days", savedAt: s.savedAt || 0 };
   }
   function load() {
     try {
@@ -2517,14 +2517,20 @@
           <em class="safe-go">Create a free account ›</em>
         </button>` : ""}
         ${recapCardHTML()}
-        <section class="row">
+        <section class="row" id="journal">
           <div class="row-h"><h2>Journal</h2><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></div>
-          ${jMems.length ? `<div class="collage">${journalTiles(jMems)}</div>`
+          ${jMems.length ? `<div class="jview-wrap"><div class="seg2 jview" role="radiogroup" aria-label="Show the journal as">
+              <button type="button" role="radio" data-jview="days" aria-checked="${state.journalView !== "photos"}">Days</button>
+              <button type="button" role="radio" data-jview="photos" aria-checked="${state.journalView === "photos"}">All photos</button></div></div>
+            ${state.journalView === "photos" ? `<div class="collage">${journalTiles(jMems)}</div>` : journalDaysHTML(jMems)}`
             : `<button class="first-mem" id="first-memory"><span class="first-mem-ic">${ICON.camera}</span><b>Add your first photos</b><span>Each photo is placed where it was taken. After a trip, make a catalog to download or share.</span></button>`}
         </section>
       </div>`;
     hydratePhotos(main);
     $("#add-memory").onclick = () => openMemoryEditor();
+    main.querySelectorAll("[data-jview]").forEach(b => b.onclick = () => { state.journalView = b.dataset.jview; save(); redrawListPage(); });
+    main.querySelectorAll("[data-daynote]").forEach(b => b.onclick = () => openDayNote(b.dataset.daynote));
+    const jMore = $("#j-more"); if (jMore) jMore.onclick = () => { journalDayLimit += 7; redrawListPage(); };
     const favEmpty = $("#fav-empty"); if (favEmpty) favEmpty.onclick = openAddPhotos;
     const nudge = $("#nudge-acct"); if (nudge) nudge.onclick = openCreateAccount;
     main.querySelectorAll(".cstack[data-country]").forEach(b => b.addEventListener("click", () => openCountry(b.dataset.country)));
@@ -2557,6 +2563,57 @@
             <span><b>Unlock stamps when you arrive</b><small>Allow your location and a city's stamp unlocks the moment you get there. It's only checked while WanderQuest is open.</small></span>
           </button>`;
       const on = $("#arrive-on"); if (on) on.onclick = () => checkArrival(true);
+    });
+  }
+  /* The journal as days: each day gets a title from the places in it, its photos, your notes and one note for
+     the whole day (state.dayNotes["YYYY-MM-DD"]). Built from the journal each time; nothing extra is stored. */
+  let journalDayLimit = 7;
+  const jDayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function journalDays(mems) {
+    const byDay = new Map();
+    mems.forEach(m => { const k = jDayKey(m.ts); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(m); });
+    Object.keys(state.dayNotes || {}).forEach(k => { if (!byDay.has(k)) byDay.set(k, []); });
+    return [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, list]) => {
+      list = list.slice().sort((a, b) => a.ts - b.ts);
+      const spots = [...new Set(list.map(m => m.spotId).filter(id => id && SPOTS[id]))];
+      const cities = [...new Set(list.map(m => m.cityId || (m.spotId && SPOTS[m.spotId] && SPOTS[m.spotId].cityId)).filter(id => id && CITIES[id]))];
+      const others = [...new Set(list.filter(m => !m.cityId && m.place && !/^Near /.test(m.place)).map(m => m.place.split(",")[0].trim()))];
+      const names = spots.map(id => SPOTS[id].name);
+      const title = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} & ${names[1]}` : names.length > 2 ? `${names[0]}, ${names[1]} & ${names.length - 2} more`
+        : cities.length ? (cities.length === 1 ? `Around ${CITIES[cities[0]].name}` : cities.map(id => CITIES[id].name).join(" & "))
+        : others.length ? others.slice(0, 2).join(" & ") : "A day";
+      return { key, ts: list.length ? list[0].ts : new Date(key + "T12:00").getTime(), title, cities, list,
+        photos: list.filter(m => m.photoId), notes: list.filter(m => !m.photoId && (m.caption || "").trim()), dayNote: (state.dayNotes || {})[key] || "" };
+    });
+  }
+  function journalDaysHTML(mems) {
+    const days = journalDays(mems);
+    if (!days.length) return "";
+    const shown = days.slice(0, journalDayLimit);
+    return `<ol class="jdays">${shown.map(d => {
+      const c = d.cities[0] && CITIES[d.cities[0]];
+      const ph = d.photos.slice(0, 5);
+      return `<li class="jday" style="--acc:${c ? c.accent : "#172033"}">
+        <div class="jday-h">
+          <span class="jday-date"><b>${esc(new Date(d.ts).toLocaleDateString(undefined, { day: "numeric" }))}</b>${esc(new Date(d.ts).toLocaleDateString(undefined, { month: "short" }))}</span>
+          <span class="jday-t"><b>${esc(d.title)}</b><small>${esc(new Date(d.ts).toLocaleDateString(undefined, { weekday: "long" }) + (new Date(d.ts).getFullYear() !== new Date().getFullYear() ? ", " + new Date(d.ts).getFullYear() : ""))}${d.cities.length ? " · " + d.cities.map(id => `${CITIES[id].flag} ${esc(CITIES[id].name)}`).join(", ") : ""}</small></span>
+        </div>
+        ${ph.length ? `<div class="jday-ph n${ph.length}">${ph.map((m, i) => `<button class="jph" data-memory="${m.id}" aria-label="${esc(m.title)}"><img data-photo="${m.photoId}" alt="">${m.videoId ? `<i class="play" aria-label="Video">${ICON.play}</i>` : ""}${i === ph.length - 1 && d.photos.length > ph.length ? `<span class="jph-more">+${d.photos.length - ph.length}</span>` : ""}</button>`).join("")}</div>` : ""}
+        ${d.notes.map(m => `<button class="jnote" data-memory="${m.id}"><span aria-hidden="true">“</span>${esc(m.caption)}</button>`).join("")}
+        ${d.dayNote ? `<button class="jdaynote" data-daynote="${d.key}">${esc(d.dayNote)}<small>Edit</small></button>` : `<button class="jdaynote-add" data-daynote="${d.key}">${ICON.plus} A few words about this day</button>`}
+      </li>`; }).join("")}</ol>
+      ${days.length > shown.length ? `<button class="btn line block jmore" id="j-more">Show ${Math.min(7, days.length - shown.length)} more ${days.length - shown.length === 1 ? "day" : "days"}</button>` : ""}`;
+  }
+  function openDayNote(key) {
+    const cur = (state.dayNotes || {})[key] || "";
+    openSheet(`<h2 id="sheet-title" tabindex="-1">${esc(new Date(key + "T12:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))}</h2>
+      <p class="lede">What happened, who you were with, what you'll remember. Only you see this.</p>
+      <form class="acct-form" id="dn-form"><label class="ofield"><span class="visually-hidden">Your note</span><textarea id="dn-text" rows="6" maxlength="2000" placeholder="We got lost in Alfama and found the best pastel de nata…">${esc(cur)}</textarea></label>
+      <button class="btn primary block" type="submit">Save</button>${cur ? `<button class="btn danger" type="button" id="dn-del">Delete this note</button>` : ""}</form>`, body => {
+      const t = $("#dn-text", body); setTimeout(() => t.focus(), 50);
+      const put = v => { state.dayNotes = Object.assign({}, state.dayNotes); if (v) state.dayNotes[key] = v; else delete state.dayNotes[key]; save(); closeSheet(); rerender(); };
+      $("#dn-form", body).onsubmit = e => { e.preventDefault(); put(t.value.trim()); toast("Saved"); };
+      const d = $("#dn-del", body); if (d) d.onclick = () => put("");
     });
   }
   function journalTiles(mems) {
@@ -4458,14 +4515,26 @@
     const days = [];
     rows.forEach((r, i) => { r.i = i; const k = dayKey(when(r)); let g = days[days.length - 1]; if (!g || g.key !== k) { g = { key: k, ts: when(r), rows: [] }; days.push(g); } g.rows.push(r); });
     const dayName = ts => new Date(ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-    const tile = r => `<button type="button" class="rp-tile${needs(r) ? " needs" : ""}" data-row="${r.i}" aria-label="Photo ${r.i + 1}: ${esc(locLabel(r.loc) || "needs a place")}. Change place">
-        <img src="${r.url}" alt="" loading="lazy">${r.own ? `<i class="rp-pin" title="From the photo">${ICON.pin}</i>` : ""}
+    // Photos without a location go where your other photos from that same day were (most of them), marked as a
+    // guess so you can check. A day with no located photos at all still needs you to choose.
+    let guessed = 0;
+    days.forEach(g => {
+      const count = {};
+      g.rows.forEach(r => { if (r.loc.cityId && r.loc.how !== "none") count[r.loc.cityId] = (count[r.loc.cityId] || 0) + 1; });
+      const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+      if (!top) return;
+      g.rows.filter(needs).forEach(r => { applyVal(r, "c:" + top[0]); r.loc.how = "day"; r.guess = true; guessed++; });
+    });
+    const beforeStamps = new Set(allStamps().keys());
+    const tile = r => `<button type="button" class="rp-tile${needs(r) ? " needs" : ""}${r.guess ? " guess" : ""}" data-row="${r.i}" aria-label="Photo ${r.i + 1}: ${esc(locLabel(r.loc) || "needs a place")}. Change place">
+        <img src="${r.url}" alt="" loading="lazy">${r.own ? `<i class="rp-pin" title="From the photo">${ICON.pin}</i>` : ""}${r.guess ? `<i class="rp-guess" title="Guessed from the day">?</i>` : ""}
         <span class="rp-cap">${esc(short(r.loc) || "Choose a place")}</span></button>`;
     const dayInfo = g => { const n = g.rows.filter(needs).length; return `${g.rows.length} ${g.rows.length === 1 ? "photo" : "photos"}${n ? ` · ${n} without a place` : ""}`; };
     const summary = () => {
       const n = rows.filter(needs).length;
       return n ? `${rows.length - n} placed automatically. ${n} still need a place: set one for a whole day below, or tap a photo.` : "Every photo has a place. Tap any photo to change it.";
     };
+    const showGrid = () => {
     sheetBody.innerHTML = `
       <h2 id="sheet-title" tabindex="-1">${rows.length} ${rows.length === 1 ? "photo" : "photos"}</h2>
       <p class="lede" id="rp-sum">${summary()}${tooMany ? ` (The first ${PHOTO_BATCH_MAX}; add the rest after.)` : ""}</p>
@@ -4510,8 +4579,11 @@
       one.onchange = () => { applyVal(r, one.value); if (r.loc.cityId && !cityIds.includes(r.loc.cityId)) cityIds.push(r.loc.cityId); r.own = false; redraw(); const nt = sheetBody.querySelector(`.rp-tile[data-row="${r.i}"]`); if (nt) nt.focus(); };
       openPicker(one, t);
     }));
-    $("#rp-save", sheetBody).onclick = async e => {
-      const btn = e.target; btn.disabled = true;
+    $("#rp-save", sheetBody).onclick = e => saveAll(e.target);
+    };
+    // Save every photo (three at a time), then show what was added.
+    const saveAll = async btn => {
+      btn.disabled = true;
       let saved = 0, done = 0;
       const queue = rows.slice();
       const work = async () => {
@@ -4524,9 +4596,38 @@
       };
       btn.textContent = `Saving 0 of ${rows.length}…`;
       await Promise.all([work(), work(), work()]);
-      save(); closeSheet(); rerender();
-      toast(saved === rows.length ? `${saved} ${saved === 1 ? "photo" : "photos"} added` : `${saved} of ${rows.length} photos added. Some couldn't be opened.`);
+      save(); rerender();
+      const newCities = [...allStamps().keys()].filter(id => !beforeStamps.has(id) && CITIES[id]);
+      const dayCount = new Set(rows.map(r => dayKey(when(r)))).size;
+      openSheet(`<div class="rp-done">
+        <span class="rp-done-ic" aria-hidden="true">${ICON.check}</span>
+        <h2 id="sheet-title" tabindex="-1">${saved} ${saved === 1 ? "photo" : "photos"} added</h2>
+        <p class="lede">${dayCount} ${dayCount === 1 ? "day" : "days"} in your journal${saved < rows.length ? `. ${rows.length - saved} couldn't be opened` : ""}.</p>
+        ${newCities.length ? `<div class="rp-new"><b>New on your passport</b><div class="fchips" style="padding:6px 0 0">${newCities.map(id => `<a class="fchip" href="#/city/${id}">${CITIES[id].flag} ${esc(CITIES[id].name)}</a>`).join("")}</div></div>` : ""}
+        <div class="stack"><button class="btn primary block" id="rp-see">See your journal</button><button class="btn line block" id="rp-more">Add more photos</button></div>
+      </div>`, body => {
+        $("#rp-see", body).onclick = () => { closeSheet(); go("#/journal"); setTimeout(() => { const j = document.getElementById("journal"); if (j) j.scrollIntoView({ behavior: "smooth", block: "start" }); }, 350); };
+        $("#rp-more", body).onclick = openAddPhotos;
+      });
     };
+    // When every photo has a place (from its location, a visit, or the day it was taken), skip straight to a
+    // short summary with one button. "Check the places first" opens the full grid.
+    if (rows.some(needs)) { showGrid(); return; }
+    const cityNames = [...new Set(rows.map(r => r.loc.cityId).filter(Boolean))].map(id => CITIES[id].name);
+    const newHere = [...new Set(rows.map(r => r.loc.cityId).filter(id => id && !beforeStamps.has(id)))];
+    const dayPlaces = g => { const names = [...new Set(g.rows.map(r => short(r.loc)).filter(Boolean))]; return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", "); };
+    sheetBody.innerHTML = `
+      <h2 id="sheet-title" tabindex="-1">${rows.length} ${rows.length === 1 ? "photo" : "photos"} ready</h2>
+      <p class="lede">From ${days.length} ${days.length === 1 ? "day" : "days"}${cityNames.length ? ` in ${esc(cityNames.slice(0, 4).join(", "))}${cityNames.length > 4 ? " and more" : ""}` : ""}. Every photo has a place.${tooMany ? ` (The first ${PHOTO_BATCH_MAX}; add the rest after.)` : ""}</p>
+      ${newHere.length ? `<p class="rp-newline">New on your passport: ${newHere.map(id => `${CITIES[id].flag} ${esc(CITIES[id].name)}`).join(", ")}</p>` : ""}
+      ${guessed ? `<p class="rp-guessnote">${guessed} ${guessed === 1 ? "photo had" : "photos had"} no location, so ${guessed === 1 ? "it's" : "they're"} placed where your other photos from that day were.</p>` : ""}
+      <ol class="rp-days">${days.map(g => `
+        <li><div class="rp-days-h"><b>${esc(dayName(g.ts))}</b><span>${g.rows.length} ${g.rows.length === 1 ? "photo" : "photos"}</span></div>
+          <small>${esc(dayPlaces(g))}</small>
+          <div class="rp-strip">${g.rows.slice(0, 6).map(r => `<img src="${r.url}" alt="" loading="lazy">`).join("")}${g.rows.length > 6 ? `<span>+${g.rows.length - 6}</span>` : ""}</div></li>`).join("")}</ol>
+      <div class="rp-foot"><button class="btn primary block" id="rp-quick">Add to my journal</button><button class="btn line block" id="rp-check">Check the places first</button></div>`;
+    $("#rp-quick", sheetBody).onclick = e => saveAll(e.target);
+    $("#rp-check", sheetBody).onclick = showGrid;
   }
 
   /* ---------------- Trips and catalogs ----------------

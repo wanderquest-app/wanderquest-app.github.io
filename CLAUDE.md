@@ -183,6 +183,16 @@ photo "rails" that scroll across the screen.
   group that doesn't have its own place (photos placed by their location or a visit keep theirs; a pin badge marks
   them). Tap a photo to change just that one. Every picker is the searchable list and holds every place in every
   city (cities from the batch and home first). Saving runs three at a time with "Saving N of M…".
+- **Photo-first journal** (Dec 24 2026, owner's pick after the reorganisation): "Add photos" now builds the journal
+  for you. After reading the photos, ones without a location are placed where the other photos **from that same day**
+  were (`located: "day"`, shown with a dashed outline and "?" in the grid). If every photo has a place, a one-screen
+  summary appears ("N photos ready", the days with their places and thumbnails, "New on your passport: …") with one
+  button, **Add to my journal**, plus "Check the places first" (the full grid). Only photos that can't be placed open the
+  grid straight away. After saving, an "N photos added" sheet lists the days and new cities. The Passport journal shows
+  **Days** by default (`journalDays()`, `journalDaysHTML()`): newest day first, 7 at a time ("Show more"), each titled from
+  its places ("Belém Tower", "Around Lisbon"), with the weekday and cities, up to 5 photos, the day's notes, and one
+  private note for the whole day (`state.dayNotes["YYYY-MM-DD"]`, `openDayNote()`). "All photos" switches to the old
+  collage (`state.journalView`).
 - **Add places** (Dec 2026): "Add places" on Saved places / Start your list, plus an "Add more places" card at
   the end of the saved rail (`data-addplaces` → `openPlaceAdder()`): full-screen search over every place
   (name, city or country), Save/Saved toggles, stays open, Passport redraws on Done.
@@ -433,5 +443,8 @@ http://localhost:8000. Location checks need HTTPS or localhost.
   the city to `data.js` (airport code, checked coords and photos, `type` on every place, emergency number
   checked against an official source) and to its country's `cities` list. A new country also needs an
   outline in `countries.geo.json` and a `REGIONS` entry. Run the check.
+- **Roadmap (owner, Dec 24 2026), in order:** (1) photo-first journal — done; (2) **make the semester the centre**
+  (a semester summary at the heart of the app, e.g. "8 weekends left · 3 planned", term progress, weekends and trips
+  with friends up front); (3) install to the phone + alerts; (4) more student know-how from real sources.
 - The Stride running-club CRM is a separate project still in Antigravity's folder
   (`~/.gemini/antigravity/scratch/stride-running-crm`); it will be moved over later.
