@@ -64,11 +64,7 @@ async def main():
         check("#/journal" in A.url, "Anna logs in and lands on Passport")
         await A.wait_for_timeout(1500)
         txt = await A.inner_text("main")
-        check("Special stamps" in txt and "First country abroad" in txt, "Passport shows special stamps incl. First country abroad")
-        check("First trip to Western Europe" in txt and "First trip to Southern Europe" not in txt, "Region firsts skip the home region")
-        await A.screenshot(path="/tmp/e2e/a_passport_seals.png", full_page=False)
-        await A.evaluate("document.querySelector('.seals').scrollIntoView({block:'center'})"); await A.wait_for_timeout(300)
-        await A.screenshot(path="/tmp/e2e/a_seals.png")
+        check("Special stamps" not in txt, "Passport has no special stamps (removed Dec 24)")
 
         # Friends tab: choose username
         await A.click(".tabs a[data-tab=friends]"); await A.wait_for_timeout(1200)
@@ -113,7 +109,7 @@ async def main():
         # Anna shares travel, about, milestones and 2 photos
         await A.click("#fr-privacy"); await A.wait_for_timeout(800)
         await A.screenshot(path="/tmp/e2e/a_privacy.png", full_page=True)
-        for sec in ("about", "travel", "milestones", "photos"):
+        for sec in ("about", "travel", "photos"):
             await A.click(f"[data-share={sec}][data-vis=friends]"); await A.wait_for_timeout(150)
         await A.click("#pv-pick"); await A.wait_for_timeout(600)
         await A.screenshot(path="/tmp/e2e/a_picker.png")
@@ -124,7 +120,7 @@ async def main():
         t = await B.inner_text("main")
         check("In common" in t and "France" in t and "Portugal" in t, "Ben sees In common (France, Portugal)")
         check("Ideas from Anna" in t and "Barcelona" in t, "Ben sees ideas (Barcelona)")
-        check("First country abroad" in t, "Ben sees Anna's special stamps")
+        check("Special stamps" not in t and "First country abroad" not in t, "No special stamps on a friend's page")
         check("private note" not in t, "Anna's private note is not shown")
         imgs = await B.evaluate("[...document.querySelectorAll('.fphoto img')].map(i => i.complete && i.naturalWidth)")
         check(len(imgs) == 2 and all(imgs), f"Ben sees exactly the 2 picked photos, loaded ({imgs})")

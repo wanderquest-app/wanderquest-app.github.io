@@ -32,7 +32,7 @@ Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 
 Routes: `#/welcome` (onboarding; `#/welcome/edit` to edit), `#/login`, `#/home`, `#/explore`,
 `#/city/<id>`, `#/travel[/<toCityId>]`, `#/journal` (Passport; `#/passport` works too), `#/catalog[/<tripKey>]`, `#/recap[/since|month|lastmonth|c<YYYYMMDD>-<YYYYMMDD>]`,
-`#/friends[/add/<username>]`, `#/friend/<userId|me>`.
+`#/friends[/add/<username>]`, `#/friend/<userId|me>`, `#/trip/<id>`, `#/weekends`.
 `#/plan` redirects to Home. **The app opens on the Passport** (no hash, after setup, after log in);
 the old Home is the "My city" tab (`#/home`).
 
@@ -90,8 +90,9 @@ photo "rails" that scroll across the screen.
   (`state.visitedCities`, a hand tick like countries: counts the city and its country as visited, no
   stamp; shown as "Visited" instead when you've logged places/photos there). The country sheet
   has the same tick per city (round check button). After the places: "Good to know" rail (`goodToKnow()`),
-  in this order: one phrases card ("Say it in X", tap → sheet with the city's `phrases`), local time
-  (other cities only, from `tz`), money (tap → sheet), emergency number last (tap to call). No plugs card.
+  in this order: the transit card for students where we have one (`TRANSIT`), one phrases card ("Say it in X", tap →
+  sheet with the city's `phrases`), money (tap → sheet), emergency number last (tap to call). No plugs card and **no
+  local time card** (owner: pointless, removed Dec 24 2026).
 - **Home country and money** (Dec 2026): setup step 1 asks "Home country" (`profile.from`, ISO code;
   required; preselected from the phone's language). `HOME_CUR` (all countries → currency, made with
   Python babel) gives the home currency; `CO_CUR` gives each app country's currency (default EUR). The
@@ -210,15 +211,38 @@ photo "rails" that scroll across the screen.
     friends' shared rows. Privacy & sharing sheet (`openPrivacy()`, from the Friends tab and Settings): one Only me /
     Friends switch per section, "Choose photos" (`openFriendPhotoPicker()`), username, blocked list,
     "See what friends see" (`#/friend/me`). Friend page `#/friend/<id>`: stats, In common, "Ideas from X" (cities they've
-    been to that you haven't), photos (signed URLs), special stamps, where they've been, Remove / Block.
+    been to that you haven't), photos (signed URLs), wishlist, their spots, where they've been, Remove / Block.
     Invite link `#/friends/add/<username>` fills the search. Nothing is compared as a score: no rankings, ever.
-  - **Special stamps** (`milestones()`, `milestoneInfo()`, `sealsHTML()`): firsts only, as scalloped seals on the
-    Passport (after Countries and stamps): first place visited, first stamp on arrival, first country abroad (vs
-    `profile.from`), first trip to each region (not your home region), every place in a city (3+ places), first photo.
+  - **Special stamps were removed** (owner, Dec 24 2026: "I don't like it"). Don't bring back milestone/"firsts" badges.
+    `publishShared()` once per device writes the old `milestones` section as only-me and empty, so nothing stays shared.
+  - Shared sections now: about, travel, photos, **wishlist** (your hearted cities), **spots** (your own places).
+- **Living abroad features** (Dec 24 2026, owner's picks; DB in `supabase/social2.sql`, applied live after
+  `tools/rls/rls_test2.py` (34 checks); app tested by `tools/e2e/test_more.py`):
+  - **Your weekends** (`#/weekends`, `viewWeekends()`; card on Travel): term dates (`state.term`; travellers use their
+    trip dates) → every weekend left, each Free / planned city / busy / "With friends: <trip>". Free ones suggest the
+    closest wishlist cities (≤1,500 km, by distance; no prices). Plans in `state.weekendPlans[saturday]`.
+  - **Trips with friends** (`trips`, `trip_members`; `#/trip/<id>`, `viewTrip()`, `openTripCreator()`, `loadTrips()`):
+    members see and edit dates and places; the maker adds themself, then members add their own friends (max 12);
+    leave / remove (maker) / delete (maker). Friends tab: "Trips with friends" + "You both want to go" (from friends'
+    shared wishlists). Trip mates who aren't friends see each other's name only.
+  - **Offline cities** (City page): caches the city's photos in `wanderquest-offline` (kept across SW updates; sw.js
+    `OFFLINE`), saved list in `localStorage["wanderquest.offline"]`.
+  - **Day plan** (`openDayPlan()`, City page + My city "Plan a day" + a trip's places): up to 10 places, nearest-next
+    order from where you are, crow-flies distances, Google Maps walking link with waypoints. `state.dayPlan`.
+  - **Visited nudge** (`maybeNudge()`): while the app is open, within 150 m of an unvisited place, once per place per
+    day ("You're near X" → Visited). Rechecks every 3 min only if location is already allowed.
+  - **Your spots** on My city (`state.mySpots`, `openMySpot()`): name, kind, note, optional saved location.
+  - **Transit cards** (`TRANSIT` in app.js): Barcelona, Madrid, Paris, London, Rome, Berlin, Lisbon, Milan, Prague,
+    Vienna, researched Dec 2026 from official pages (each links to it; prices dated). Re-check yearly.
+  - **Friends in your city** on My city (friends who share their home city).
+  - **Monthly recap reminder** on the Passport (days 1–10, last month had activity; dismissed via `state.recapSeen`).
+  - **Semester book**: recap → "Make a book (PDF)" (the catalog maker over the recap's period).
+  - **Delete my account** (Settings, logged in): type DELETE; removes files in `photos` and `shared`, then
+    `delete_my_account()` deletes the user (the database cascades everything), then wipes the device.
 - **Recap** (Dec 23 2026, `viewRecap()`, `#/recap/...`): made on the device from the journal each time (no copies
   stored). Periods: Since you arrived (default; "Your semester so far" / "Your trip so far"), This month, Last month,
   Pick dates. Shows places / cities / countries / photos, km between cities (as the crow flies, only from 50 km), a map
-  (catalog.js `drawMap`), numbered city stops, firsts (special stamps), photos and a day-by-day timeline (notes are
+  (catalog.js `drawMap`), numbered city stops, photos and a day-by-day timeline (notes are
   counted, never printed). "Choose what's included" hides cities, places or photos (`state.recapHidden`:
   `c:` / `s:` / `m:` keys; the journal is untouched). "Save as image" = catalog.js `renderRecap()` (1080×1350 JPEG,
   share sheet on phones). Private: nothing leaves the phone unless you save or share the image. The Passport's

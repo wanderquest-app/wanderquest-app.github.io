@@ -1,12 +1,13 @@
 // Keeps the app working with a weak or missing connection.
-const CACHE = "wanderquest-v3-20";
+const CACHE = "wanderquest-v3-21";
+const OFFLINE = "wanderquest-offline"; // cities saved for offline (kept across updates)
 const SHELL = ["./", "index.html", "styles.css", "app.js", "data.js", "vendor/supabase.js", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "countries.geo.json", "catalog.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))) /* old app caches, and the removed photo finder's model ("transformers-cache") */.then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== OFFLINE).map(k => caches.delete(k)))) /* old app caches, and the removed photo finder's model ("transformers-cache") */.then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {
   const req = e.request;
