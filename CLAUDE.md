@@ -256,6 +256,10 @@ photo "rails" that scroll across the screen.
     Friends switch per section, "Choose photos" (`openFriendPhotoPicker()`), username, blocked list,
     "See what friends see" (`#/friend/me`). Friend page `#/friend/<id>`: stats, In common, "Ideas from X" (cities they've
     been to that you haven't), photos (signed URLs), wishlist, their spots, where they've been, Remove / Block.
+    **Kept short** (owner, Dec 24 2026): photos sit behind one card ("12 photos", a small fanned stack) that opens a
+    sheet with the grid (tap one → big, "All photos" back); "Where X has been" and "X wants to go" are one tile per
+    country (`coTiles()`, "3 cities ›"), tapping opens a sheet of their cities there (with the places they visited)
+    plus "About <country>"; In common shows countries only. No long city or photo lists on a friend's page.
     Invite link `#/friends/add/<username>` fills the search. Nothing is compared as a score: no rankings, ever.
   - **Special stamps were removed** (owner, Dec 24 2026: "I don't like it"). Don't bring back milestone/"firsts" badges.
     `publishShared()` once per device writes the old `milestones` section as only-me and empty, so nothing stays shared.

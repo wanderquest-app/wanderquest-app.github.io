@@ -3136,6 +3136,14 @@
       : (sh.photos && Array.isArray(sh.photos.items) ? sh.photos.items.filter(x => photoUrls[x.id]) : []);
     const coChips = ids => `<div class="fchips">${ids.filter(i => COUNTRY[i]).map(i => `<button class="fchip" data-country="${i}"><span aria-hidden="true">${COUNTRY[i].flag}</span> ${esc(COUNTRY[i].name)}</button>`).join("")}</div>`;
     const cityChips = ids => `<div class="fchips">${ids.filter(i => CITIES[i]).map(i => `<a class="fchip" href="#/city/${i}"><span aria-hidden="true">${CITIES[i].flag}</span> ${esc(CITIES[i].name)}</a>`).join("")}</div>`;
+    // Cities grouped by country: one tile per country; tapping opens that country's cities (and places) in a sheet.
+    const byCo = ids => { const g = new Map(); ids.filter(i => CITIES[i]).forEach(i => { const co = countryOf(i); if (!co) return; if (!g.has(co.id)) g.set(co.id, []); g.get(co.id).push(i); }); return g; };
+    const coTiles = (key, cityIds, extraCos = []) => {
+      const g = byCo(cityIds); extraCos.filter(i => COUNTRY[i] && !g.has(i)).forEach(i => g.set(i, []));
+      return `<div class="fco-grid">${[...g.entries()].sort((x, y) => y[1].length - x[1].length || COUNTRY[x[0]].name.localeCompare(COUNTRY[y[0]].name)).map(([co, list]) =>
+        `<button class="fco" data-fco="${key}:${co}" style="--acc:${COUNTRY[co].color || "#172033"}"><span class="fco-flag" aria-hidden="true">${COUNTRY[co].flag}</span><b>${esc(COUNTRY[co].name)}</b><small>${list.length ? `${list.length} ${list.length === 1 ? "city" : "cities"}` : "Country"} ›</small></button>`).join("")}</div>`;
+    };
+    const groups = { been: t ? t.cities || [] : [], wish: sh.wishlist && Array.isArray(sh.wishlist.cities) ? sh.wishlist.cities : [] };
     const nothing = !a && !t && !items.length && !(sh.wishlist && (sh.wishlist.cities || []).length) && !(sh.spots && (sh.spots.list || []).length);
     const homeC = a && CITIES[a.city];
     main.innerHTML = `
@@ -3152,7 +3160,7 @@
         <section class="row">
           <div class="row-h"><h2>In common</h2></div>
           <p class="row-note">You've both been to ${ic.co.length} ${ic.co.length === 1 ? "country" : "countries"}${ic.ci.length ? ` and ${ic.ci.length} ${ic.ci.length === 1 ? "city" : "cities"}` : ""}${ic.pl.length ? `, and ${ic.pl.length} of the same ${ic.pl.length === 1 ? "place" : "places"}` : ""}.</p>
-          ${coChips(ic.co)}${ic.ci.length ? cityChips(ic.ci) : ""}
+          ${coChips(ic.co)}
         </section>` : ""}
         ${ic && ic.newCities.length ? `
         <section class="row">
@@ -3162,19 +3170,21 @@
         </section>` : ""}
         ${items.length ? `
         <section class="row">
-          <div class="row-h"><h2>Photos</h2><span>${items.length}</span></div>
-          <div class="fphotos">${items.map(x => `<button class="fphoto" data-fphoto="${esc(x.id)}" aria-label="${esc(x.title || "Photo")}">${self ? `<img data-photo="${esc(x.id)}" alt="">` : `<img src="${esc(photoUrls[x.id])}" alt="">`}${x.title ? `<span>${esc(x.title)}</span>` : ""}</button>`).join("")}</div>
+          <div class="row-h"><h2>Photos</h2></div>
+          <button class="fph-open" id="fp-photos" aria-label="See all ${items.length} photos">
+            <span class="fph-stack n${Math.min(3, items.length)}">${items.slice(0, 3).map(x => self ? `<img data-photo="${esc(x.id)}" alt="">` : `<img src="${esc(photoUrls[x.id])}" alt="">`).join("")}</span>
+            <span class="fph-t"><b>${items.length} ${items.length === 1 ? "photo" : "photos"}</b><small>Tap to see ${items.length === 1 ? "it" : "them all"} ›</small></span>
+          </button>
         </section>` : ""}
         ${t ? `
         <section class="row">
           <div class="row-h"><h2>Where ${self ? "you've" : esc(first) + " has"} been</h2></div>
-          ${coChips(t.countries)}
-          ${(t.cities || []).length ? cityChips(t.cities) : ""}
+          ${coTiles("been", groups.been, t.countries)}
         </section>` : ""}
         ${sh.wishlist && Array.isArray(sh.wishlist.cities) && sh.wishlist.cities.some(i => CITIES[i]) ? `
         <section class="row">
           <div class="row-h"><h2>${self ? "You want" : esc(first) + " wants"} to go</h2></div>
-          ${cityChips(sh.wishlist.cities)}
+          ${coTiles("wish", groups.wish)}
         </section>` : ""}
         ${sh.spots && Array.isArray(sh.spots.list) && sh.spots.list.length ? `
         <section class="row">
@@ -3190,11 +3200,32 @@
     document.title = `${prof.display_name} · WanderQuest`;
     hydratePhotos(main);
     main.querySelectorAll("[data-country]").forEach(b => b.onclick = () => openCountry(b.dataset.country));
-    main.querySelectorAll("[data-fphoto]").forEach(b => b.onclick = () => {
-      const x = items.find(i => i.id === b.dataset.fphoto); if (!x) return;
-      const c = CITIES[x.cityId];
-      openSheet(`<img class="fbig" ${self ? `data-photo="${esc(x.id)}"` : `src="${esc(photoUrls[x.id])}"`} alt="">
-        <h2 id="sheet-title" tabindex="-1">${esc(x.title || "Photo")}</h2>${c ? `<p class="lede">${c.flag} ${esc(c.name)}</p>` : ""}`);
+    const img = x => self ? `data-photo="${esc(x.id)}"` : `src="${esc(photoUrls[x.id])}"`;
+    const allPhotos = () => openSheet(`<h2 id="sheet-title" tabindex="-1">${self ? "Your" : esc(first) + "'s"} photos</h2><p class="lede">${items.length} ${items.length === 1 ? "photo" : "photos"}</p>
+        <div class="fphotos fphotos-sheet">${items.map(x => `<button class="fphoto" data-fphoto="${esc(x.id)}" aria-label="${esc(x.title || "Photo")}"><img ${img(x)} alt="">${x.title ? `<span>${esc(x.title)}</span>` : ""}</button>`).join("")}</div>`, body => {
+      body.querySelectorAll("[data-fphoto]").forEach(b => b.onclick = () => {
+        const x = items.find(i => i.id === b.dataset.fphoto); if (!x) return;
+        const c = CITIES[x.cityId];
+        sheetBody.innerHTML = `<button class="linkish fph-back" id="fph-back">${ICON.back} All photos</button><img class="fbig" ${img(x)} alt="">
+          <h2 id="sheet-title" tabindex="-1">${esc(x.title || "Photo")}</h2>${c ? `<p class="lede">${c.flag} ${esc(c.name)}</p>` : ""}`;
+        hydratePhotos(sheetBody); sheet.scrollTop = 0;
+        $("#fph-back", sheetBody).onclick = allPhotos;
+        $("#sheet-title", sheetBody).focus({ preventScroll: true });
+      });
+    });
+    const fpp = $("#fp-photos"); if (fpp) fpp.onclick = allPhotos;
+    main.querySelectorAll("[data-fco]").forEach(b => b.onclick = () => {
+      const [key, co] = b.dataset.fco.split(":"); const C = COUNTRY[co]; if (!C) return;
+      const cities = groups[key].filter(i => CITIES[i] && countryOf(i) && countryOf(i).id === co);
+      const places = key === "been" && t ? (t.places || []).filter(id => SPOTS[id]) : [];
+      const who = self ? "You" : esc(first);
+      openSheet(`<h2 id="sheet-title" tabindex="-1">${C.flag} ${esc(C.name)}</h2>
+        <p class="lede">${key === "been" ? (cities.length ? `${who} ${self ? "have" : "has"} been to ${cities.length} ${cities.length === 1 ? "city" : "cities"} here.` : `${who} ${self ? "have" : "has"} been to ${esc(C.name)}.`) : `${who} ${self ? "want" : "wants"} to go to ${cities.length === 1 ? "this city" : "these cities"}.`}</p>
+        <ul class="fco-list">${cities.map(i => { const c = CITIES[i]; const pl = places.filter(id => SPOTS[id].cityId === i); return `<li><a href="#/city/${i}" class="fco-city"><img src="${esc(cityPhoto(c))}" alt=""><span><b>${esc(c.name)}</b>${pl.length ? `<small>${esc(pl.slice(0, 4).map(id => SPOTS[id].name).join(", "))}${pl.length > 4 ? ` and ${pl.length - 4} more` : ""}</small>` : ""}</span></a></li>`; }).join("")}</ul>
+        <button class="btn line block" id="fco-country">About ${esc(C.name)}</button>`, body => {
+        body.querySelectorAll(".fco-city").forEach(l => l.addEventListener("click", () => closeSheet()));
+        $("#fco-country", body).onclick = () => openCountry(co);
+      });
     });
     const pr = $("#fp-priv"); if (pr) pr.onclick = openPrivacy;
     const rm = $("#fp-remove");
