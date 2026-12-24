@@ -74,8 +74,8 @@ photo "rails" that scroll across the screen.
   with a white check and its name always shown. Pins that would overlap are grouped into a
   numbered bubble (green border + "✓n" badge if it holds visited cities) that zooms in when
   tapped; other names show from zoom 6. Tapping a pin shows
-  a photo preview card with "Open X" and a heart. A region chip flies the map there and shows
-  only that region below. Below the map: one rail of country photo cards per region (green
+  a photo preview card with "Open X" and a heart. A region chip only flies the map there; **all countries
+  stay listed below, grouped by region in `REGIONS` order** (owner, Dec 24 2026: don't filter the list by chip). Below the map: one rail of country photo cards per region (green
   "Visited" badge and ring when visited; a country with a hearted city gets a red heart badge and moves to
   the front of its region, `wishCo()`, re-sorted live after hearting); tapping a country opens a sheet with a big tick-off
   button ("I've been to X"; stored in `state.visitedCountries`, no stamps) and its

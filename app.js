@@ -2005,7 +2005,7 @@
         <div id="x-regions">${REGIONS.map(r => {
           const cos = r.countries.map(id => COUNTRY[id]).filter(Boolean).sort((a, b) => wishCo(b.id) - wishCo(a.id)); // wishlist first
           const nc = cos.reduce((n, co) => n + co.cities.length, 0);
-          return `<section class="row xreg" data-region="${r.id}"${exploreRegion !== "all" && exploreRegion !== r.id ? " hidden" : ""}>
+          return `<section class="row xreg" data-region="${r.id}">
             <div class="row-h"><h2>${esc(r.name)}</h2><span>${cos.length} ${cos.length === 1 ? "country" : "countries"} · ${nc} ${nc === 1 ? "city" : "cities"}</span></div>
             <div class="rail">${cos.map(countryCard).join("")}</div>
           </section>`; }).join("")}
@@ -2013,11 +2013,11 @@
       </div>`;
 
     // --- region chips + country cards ---
+    // A chip only moves the map. Every region's countries stay listed below it, in region order (owner, Dec 24 2026).
     let showRegion = () => {};
     main.querySelectorAll(".xchip").forEach(b => b.addEventListener("click", () => {
       exploreRegion = b.dataset.region;
       main.querySelectorAll(".xchip").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-      main.querySelectorAll(".xreg").forEach(sec => { sec.hidden = exploreRegion !== "all" && sec.dataset.region !== exploreRegion; });
       showRegion(true);
     }));
     { // keep the chosen chip in view in the sideways chip row
