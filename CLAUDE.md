@@ -14,7 +14,7 @@ must stay `wanderquest-app.github.io`, which is what serves it at the root addre
 
 Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 
-- `index.html` – shell: tab bar (Passport, My city, Explore, Friends, Travel; a side menu from 1024px wide, with a "WQ" mark), bottom sheet, toast
+- `index.html` – shell: tab bar (Passport, My city, Explore, Friends, Trips (route `#/travel`, tab key `travel`); a side menu from 1024px wide, with a "WQ" mark), bottom sheet, toast
 - `app.js` – everything else: hash router, views, sheets, visits, journal, photo locations, trips, backup
 - `catalog.js` – trip catalog maker, loaded only when used: draws pages on a canvas and writes the PDF
   (one JPEG per page, so every script prints) and the photo ZIP by hand; no libraries
@@ -35,6 +35,16 @@ Routes: `#/welcome` (onboarding; `#/welcome/edit` to edit), `#/login`, `#/home`,
 `#/friends[/add/<username>]`, `#/friend/<userId|me>`, `#/trip/<id>`, `#/weekends`.
 `#/plan` redirects to Home. **The app opens on the Passport** (no hash, after setup, after log in);
 the old Home is the "My city" tab (`#/home`).
+
+**Reorganisation (Dec 24 2026, owner approved: "one job per tab")**: Passport = memories only (banner, favourites,
+stamps, places visited, recap card, journal; no Next up, wishlist or saved places there any more; one "Add photos" on the
+banner, the journal header only has "Note"). My city = today where you are (Next up lives only here). Explore = discover.
+**Trips** (was Travel, `viewTravel()`) = everything ahead: Your weekends card → Trips with friends (`tripsSectionHTML()`,
+incl. "You both want to go"; a "Plan trips with friends" card when logged out) → Your wishlist → Saved places / Start your
+list → "Getting there" (the postcards, dates, cheapest list, booking tiles, more trips). Friends = people + privacy only.
+City pages: Good to know sits right under the tools (before the places), then "Places in X"; on phones the places are a
+two-column grid of compact tiles (type tag hidden, 44px buttons). `redrawListPage()` redraws Passport / My city / Trips in
+place after saving or hearting.
 
 Layout (Dec 2026 overhaul, photo-first, few buttons): full-bleed photo heroes and sideways
 photo "rails" that scroll across the screen.

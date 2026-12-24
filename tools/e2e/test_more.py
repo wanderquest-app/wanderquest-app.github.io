@@ -53,9 +53,10 @@ async def main():
         check("T-jove" in t and "Official page" in t, "Transit card sheet for Barcelona")
         await A.screenshot(path="/tmp/e2e/M_transit.png"); await A.keyboard.press("Escape"); await A.wait_for_timeout(400)
         # Ben's Friends tab: overlap Prague -> plan a trip with Anna
-        await B.goto(BASE + "#/friends"); await B.reload(); await B.wait_for_timeout(3000)
+        await B.goto(BASE + "#/travel"); await B.reload(); await B.wait_for_timeout(3500)
         t = await B.inner_text("main")
-        check("You both want to go" in t and "Prague" in t, "Friends tab shows a shared wish (Prague)")
+        check("You both want to go" in t and "Prague" in t, "Trips tab shows a shared wish (Prague)")
+        await B.goto(BASE + "#/travel"); await B.wait_for_timeout(2500)
         await B.click("[data-overlap=prague]"); await B.wait_for_timeout(500)
         await B.fill("#tc-a", "2027-02-12"); await B.fill("#tc-b", "2027-02-14")
         check(await B.get_attribute("[data-tcf]", "aria-pressed") == "true", "Anna is pre-picked for the trip")

@@ -2232,3 +2232,24 @@ button.frow { width: 100%; background: none; border-left: 0; border-right: 0; bo
 .del-list { margin: 0 0 12px; padding-left: 22px; }
 .del-list li { margin: 4px 0; }
 .del-go { background: #b3261e; color: #fff; margin-top: 14px; }
+/* ---------- Reorganisation (Dec 24 2026) ---------- */
+/* City pages: places as a compact two-column grid on phones, so a big city isn't seven screens long */
+.city-places-h { padding: 26px var(--edge) 0; }
+.city-places-h + .ftabs { margin-top: 10px; }
+@media (max-width: 759px) {
+  .v2 .lm-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 14px; }
+  .lm { height: 216px; border-radius: 18px; }
+  .lm-tag { display: none; }
+  .lm-text { padding: 12px; }
+  .lm-text b { font-size: 1.05rem; line-height: 1.2; }
+  .lm-text small { font-size: .85rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lm .save, .lm .vtick { top: 8px; width: 44px; height: 44px; }
+  .lm .save { right: 8px; }
+  .lm .vtick { right: 58px; }
+}
+/* Trips page sections */
+.tsec { margin: 14px var(--edge) 0; }
+.tsec .fcard { max-width: none; }
+.tfr-card .wk-card-n svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.t-getting { padding-top: 30px; }
+.t-getting + .postcards { margin-top: 12px; }

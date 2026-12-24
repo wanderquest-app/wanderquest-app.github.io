@@ -215,10 +215,20 @@
     return !on;
   }
   // Redraw whatever page is behind the sheet so counts and lists match the tick.
+  // The pages that list your saved places and wishlist redraw in place (same scroll spot) after a change.
+  function redrawListPage() {
+    const y = window.scrollY;
+    if (onPassport()) viewJournal();
+    else if (/^#\/home/.test(location.hash)) viewHome();
+    else if (/^#\/travel(\/|$)/.test(location.hash)) viewTravel(location.hash.split("/")[2]);
+    else return;
+    window.scrollTo(0, y);
+  }
   function refreshAfterTick() {
     const y = window.scrollY;
     if (onPassport()) viewJournal();
     else if (/^#\/home/.test(location.hash)) viewHome();
+    else if (/^#\/travel(\/|$)/.test(location.hash)) viewTravel(location.hash.split("/")[2]);
     else { const w = document.getElementById("city-tick"), m = location.hash.match(/^#\/city\/(.+)/); if (w && m && CITIES[m[1]]) w.innerHTML = cityTickHTML(CITIES[m[1]]); return; }
     window.scrollTo(0, y);
   }
@@ -444,9 +454,10 @@
     const pickTo = () => byKm(fromC, wish)[0] || byKm(fromC, Object.values(CITIES).filter(x => x.id !== fromC.id))[0];
     let toC = CITIES[toId] && toId !== fromC.id ? CITIES[toId] : pickTo();
     const suggested = !toId;
-    document.title = `Getting to ${toC.name} · WanderQuest`;
+    document.title = "Trips · WanderQuest";
     const swapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>';
     const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    const hsT = homeSections(h || CITIES.paris);
     const near = Object.values(CITIES).filter(x => x.id !== fromC.id && x.id !== toC.id)
       .sort((x, y) => kmBetween(fromC, x) - kmBetween(fromC, y)).slice(0, 8);
     // One half of the postcard pair: the city's photo, its name, and a native select laid over a "Change" label.
@@ -464,10 +475,19 @@
     main.innerHTML = `
       <div class="v2 tpage3">
         <header class="xhead">
-          <h1>Travel</h1>
-          <p class="xsub">Compare trains, buses and flights. You book on each site.</p>
+          <h1>Trips</h1>
+          <p class="xsub">Your weekends, trips with friends, the places you want to see, and how to get there.</p>
         </header>
         ${weekendsCardHTML()}
+        ${user ? `<div class="tsec">${tripsSectionHTML()}</div>` : `
+        <a class="wk-card tfr-card" href="#/friends"><span class="wk-card-n">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
+        ${hsT.wishlist}
+        ${hsT.saved}
+        ${hsT.startList}
+        <section class="row t-getting">
+          <div class="row-h"><h2>Getting there</h2></div>
+          <p class="row-note">Compare trains, buses and flights. You book on each site.</p>
+        </section>
         <section class="postcards" aria-label="Your trip">
           ${card(fromC, "from", "t-from", "From")}
           ${card(toC, "to", "t-to", "To")}
@@ -561,6 +581,13 @@
     $("#t-from").onchange = e => { if (!e.target.value) return; state.travelFrom = e.target.value; save(); go(`#/travel/${toC.id === e.target.value ? "" : toC.id}`); };
     $("#t-to").onchange = e => { if (e.target.value) go(`#/travel/${e.target.value}`); };
     $("#t-swap").onclick = () => { state.travelFrom = toC.id; save(); go(`#/travel/${fromC.id}`); };
+    // Trips with friends (needs an account): load friends and trips once, then draw again in place.
+    const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
+    main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
+    if (user && !social.tripsLoading && !social.tripsTried && (!social.loaded || !social.tripsLoaded)) {
+      social.tripsLoading = true; social.tripsTried = true; // once per visit, so a bad connection can't loop
+      loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (/^#\/travel/.test(location.hash)) redrawListPage(); });
+    } else if (!user && !cloudChecked) cloudReady.then(() => { if (user && /^#\/travel/.test(location.hash)) redrawListPage(); });
     paint();
   }
 
@@ -1266,7 +1293,7 @@
     document.querySelectorAll(`[data-wish="${id}"]`).forEach(b => b.setAttribute("aria-pressed", String(!on)));
     toast(on ? `${c.name} removed from your list` : `${c.name} saved to your list`);
     // On the Passport the city moves between "Your wishlist" and "Where next", so redraw in place.
-    if (onPassport() || /^#\/home/.test(location.hash)) { const y = window.scrollY; (onPassport() ? viewJournal : viewHome)(); window.scrollTo(0, y); }
+    redrawListPage();
   }
   function toggleSave(id) {
     const s = SPOTS[id]; if (!s) return;
@@ -1275,7 +1302,7 @@
     save();
     document.querySelectorAll(`[data-save="${id}"]`).forEach(b => b.setAttribute("aria-pressed", String(!on)));
     toast(on ? `${s.name} removed from saved places` : `${s.name} saved`);
-    if (onPassport() || /^#\/home/.test(location.hash)) { const y = window.scrollY; (onPassport() ? viewJournal : viewHome)(); window.scrollTo(0, y); }
+    redrawListPage();
   }
 
   // Shown instead of an empty stamp list: a photo card pointing at the first stamp to collect.
@@ -2337,6 +2364,8 @@
         ${h && h.id !== c.id ? `<div class="city-tick" id="city-tick">${cityTickHTML(c)}</div>` : ""}
         ${h && h.id !== c.id ? `<a class="cta" href="#/travel/${c.id}" data-from="${h.id}">Getting to ${esc(c.name)}</a>` : ""}
         <div class="city-tools"><button class="btn line" id="day-plan">Plan a day here</button>${offlineBtnHTML(c)}</div>
+        ${goodToKnow(c, !h || h.id !== c.id)}
+        <div class="row-h city-places-h"><h2>Places in ${esc(c.name)}</h2></div>
         ${types.length > 1 ? `<div class="ftabs" role="group" aria-label="Show">
           <button class="ftab" data-filter="all" aria-pressed="true">All <span>${c.spots.length}</span></button>
           ${types.map(t => `<button class="ftab" data-filter="${t}" aria-pressed="false">${TYPES[t].label} <span>${c.spots.filter(x => x.type === t).length}</span></button>`).join("")}
@@ -2354,7 +2383,6 @@
             </div>`;
           }).join("")}
         </section>
-        ${goodToKnow(c, !h || h.id !== c.id)}
       </div>`;
     $("#day-plan").onclick = () => openDayPlan(c);
     const offB = $("#off-btn"); if (offB) offB.onclick = () => toggleOffline(c, offB);
@@ -2378,7 +2406,6 @@
     setTab("journal");
     document.title = "Passport · WanderQuest";
     const home = CITIES[p.city];
-    const hs = homeSections(home);
     const seenHere = cityProgress(home).n;
     const when = p.mode === "study" ? "Studying abroad"
       : (p.tripFrom ? shortDay(p.tripFrom) + (p.tripTo ? " – " + shortDay(p.tripTo) : "") : "Traveling");
@@ -2476,7 +2503,6 @@
           <div class="pcover-acts"><button class="pcover-share pcover-add" id="cover-photos">${ICON.camera}Add photos</button>${stamped.size || beenCo.size ? `<button class="pcover-share" id="share-pass">${ICON.share || ""}Share my passport</button>` : ""}</div>
         </header>
         ${recapNudgeHTML()}
-        ${hs.nextUp}
         ${favSection}
         <div id="arrive-slot"></div>
         <section class="row">
@@ -2484,9 +2510,6 @@
           ${countryList}
         </section>
         ${placesVisitedHTML()}
-        ${hs.wishlist}
-        ${hs.saved}
-        ${hs.startList}
         ${!user && (Object.keys(state.visits).length || state.memories.length) ? `
         <button class="safe-nudge" id="nudge-acct">
           <b>Your passport is only on this phone</b>
@@ -2495,14 +2518,13 @@
         </button>` : ""}
         ${recapCardHTML()}
         <section class="row">
-          <div class="row-h"><h2>Journal</h2><span class="row-btns"><button class="pill-btn" id="add-photos">${ICON.camera} Photos</button><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></span></div>
+          <div class="row-h"><h2>Journal</h2><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></div>
           ${jMems.length ? `<div class="collage">${journalTiles(jMems)}</div>`
             : `<button class="first-mem" id="first-memory"><span class="first-mem-ic">${ICON.camera}</span><b>Add your first photos</b><span>Each photo is placed where it was taken. After a trip, make a catalog to download or share.</span></button>`}
         </section>
       </div>`;
     hydratePhotos(main);
     $("#add-memory").onclick = () => openMemoryEditor();
-    $("#add-photos").onclick = openAddPhotos;
     const favEmpty = $("#fav-empty"); if (favEmpty) favEmpty.onclick = openAddPhotos;
     const nudge = $("#nudge-acct"); if (nudge) nudge.onclick = openCreateAccount;
     main.querySelectorAll(".cstack[data-country]").forEach(b => b.addEventListener("click", () => openCountry(b.dataset.country)));
@@ -2956,7 +2978,6 @@
             </section>
           </div>
           <div class="fcol">
-            ${tripsSectionHTML()}
             <section class="fcard">
               <h2 class="fh2">Your friends</h2>
               ${social.friends.length ? `<div class="flist">${social.friends.map(f => `
@@ -2975,9 +2996,7 @@
         </div>
       </div>`;
     $("#fr-invite").onclick = shareInvite;
-    $("#tr-new").onclick = () => openTripCreator();
-    main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
-    if (!social.tripsLoaded && !social.tripsLoading) { social.tripsLoading = true; loadTrips().then(() => { social.tripsLoading = false; if (/^#\/friends/.test(location.hash)) { const y = window.scrollY; viewFriends(); window.scrollTo(0, y); } }); }
+
     $("#fr-privacy").onclick = openPrivacy;
     main.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => { b.disabled = true; acceptFriend(+b.dataset.accept); });
     main.querySelectorAll("[data-decline]").forEach(b => b.onclick = () => { b.disabled = true; dropFriendship(+b.dataset.decline, "Request declined"); });
@@ -3393,7 +3412,7 @@
     const ws = weekendsList();
     main.innerHTML = `
       <div class="v2 rpage">
-        <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Travel</a><h1>Your weekends</h1>
+        <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your weekends</h1>
           <p>${r ? `Every weekend until ${esc(dayFromIso(r.end).toLocaleDateString(undefined, { day: "numeric", month: "long" }))}. Tap one to plan it.` : "Add your term dates to see every weekend you have left."}</p></header>
         <div class="rtools">${termForm}</div>
         ${r && !ws.length ? `<p class="row-note">No weekends left in these dates.</p>` : ""}
