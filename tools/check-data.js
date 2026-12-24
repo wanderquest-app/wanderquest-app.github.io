@@ -61,5 +61,21 @@ for (const [id, c] of Object.entries(D.cities)) {
 const nCities = Object.keys(D.cities).length, nSpots = spotIds.size;
 console.log(`${D.countries.length} countries, ${nCities} cities, ${nSpots} places`);
 if (todo.length) console.log(`\nMajor cities still to add (${todo.length}):\n  ` + todo.join(", "));
+
+// Public holidays (holidays.js, made by tools/holidays/build.js): every city needs its region's holidays for this
+// year and next, or the semester planner can't tell a holiday from a class day.
+try {
+  const hp = path.join(__dirname, "..", "holidays.js");
+  const sandbox = {};
+  new Function("window", fs.readFileSync(hp, "utf8"))(sandbox);
+  const HD = sandbox.WQ_HOLIDAYS, y = new Date().getFullYear();
+  for (const cid of Object.keys(D.cities)) {
+    const key = HD.cities[cid];
+    if (!key) { errors.push(`holidays.js: no region for ${cid} (rerun tools/holidays/build.js)`); continue; }
+    const list = HD.regions[key] || [];
+    for (const yr of [y, y + 1]) if (!list.some(h => h[0].startsWith(String(yr)))) errors.push(`holidays.js: no ${yr} holidays for ${cid} (${key}); rerun tools/holidays/build.js`);
+  }
+} catch (e) { errors.push("holidays.js missing or unreadable: " + e.message); }
+
 if (errors.length) { console.log(`\n${errors.length} problem(s):\n  ` + errors.join("\n  ")); process.exit(1); }
 console.log("\nAll checks passed.");

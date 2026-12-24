@@ -1,7 +1,7 @@
 // Keeps the app working with a weak or missing connection.
-const CACHE = "wanderquest-v3-22";
+const CACHE = "wanderquest-v3-23";
 const OFFLINE = "wanderquest-offline"; // cities saved for offline (kept across updates)
-const SHELL = ["./", "index.html", "styles.css", "app.js", "data.js", "vendor/supabase.js", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "countries.geo.json", "catalog.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
+const SHELL = ["./", "index.html", "styles.css", "app.js", "data.js", "holidays.js", "planner.js", "vendor/supabase.js", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "countries.geo.json", "catalog.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -1,0 +1,10 @@
+{
+  "name": "wanderquest-holidays-build",
+  "private": true,
+  "description": "Build-time only: makes ../../holidays.js from the date-holidays dataset. Never shipped to the app.",
+  "scripts": { "build": "node build.js" },
+  "dependencies": {
+    "date-holidays": "4.0.1",
+    "temporal-polyfill": "1.0.9"
+  }
+}

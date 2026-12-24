@@ -16,7 +16,7 @@
   // memories: [{ id, ts, title, place, cityId, spotId, caption, photoId, verified }]
   // savedAt: when this copy last changed, used to decide which copy is newer when syncing.
   // stamps: { cityId: { ts, how: "arrived" } } – a city's stamp unlocks when the phone's location shows you've arrived.
-  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, dayNotes: {}, savedAt: 0 });
+  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, dayNotes: {}, schedule: null, localTrips: [], migrations: {}, savedAt: 0 });
   let state = emptyState();
 
   let hadBirthday = false; // set when old data still held a birthday, so the account copy is cleaned too
@@ -31,7 +31,7 @@
     if (profile) { profile.first = String(profile.first || ""); profile.last = String(profile.last || ""); } // edited or partial data
     const visits = s.visits || {};
     Object.values(visits).forEach(v => { if (v && typeof v === "object") delete v.points; }); // the app keeps no points
-    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, dayNotes: (s.dayNotes && typeof s.dayNotes === "object") ? Object.fromEntries(Object.entries(s.dayNotes).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim())) : {}, savedAt: s.savedAt || 0 };
+    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, dayNotes: (s.dayNotes && typeof s.dayNotes === "object") ? Object.fromEntries(Object.entries(s.dayNotes).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim())) : {}, schedule: (s.schedule && typeof s.schedule === "object") ? s.schedule : null, localTrips: Array.isArray(s.localTrips) ? s.localTrips.filter(t => t && typeof t.id === "string" && typeof t.city === "string" && typeof t.title === "string") : [], migrations: (s.migrations && typeof s.migrations === "object") ? s.migrations : {}, savedAt: s.savedAt || 0 };
   }
   function load() {
     try {
@@ -480,6 +480,7 @@
           <p class="xsub">Your weekends, trips with friends, the places you want to see, and how to get there.</p>
         </header>
         ${semesterCardHTML("trips")}
+        <div class="tsec">${tripListHTML(true)}</div>
         ${user ? `<div class="tsec">${tripsSectionHTML()}</div>` : `
         <a class="wk-card tfr-card" href="#/friends"><span class="wk-card-n">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
         ${hsT.wishlist}
@@ -584,6 +585,7 @@
     $("#t-swap").onclick = () => { state.travelFrom = toC.id; save(); go(`#/travel/${fromC.id}`); };
     // Trips with friends (needs an account): load friends and trips once, then draw again in place.
     bindSemester(main);
+    bindTripList(main);
     const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
     main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
     if (user && !social.tripsLoading && !social.tripsTried && (!social.loaded || !social.tripsLoaded)) {
@@ -674,7 +676,7 @@
     urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear();
     syncMeta = { uid: null, pushedAt: 0, uploaded: [] }; saveSyncMeta();
     resetSocial(); shareMeta = { uid: null, rows: {} }; saveShareMeta(); // friends list and sharing bookkeeping belong to the account
-    try { sessionStorage.removeItem("wanderquest.invite"); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem("wanderquest.invite"); localStorage.removeItem("wanderquest.trips"); localStorage.removeItem("wanderquest.tripOutbox"); } catch (e) { /* ignore */ }
   }
 
   async function uploadPhoto(id, blob) {
@@ -731,8 +733,8 @@
       await wipeLocal();
     }
     syncMeta.uid = user.id; saveSyncMeta();
-    if (remote) { applyRemote(remote); return "home"; }
-    if (state.profile) { await pushState(); uploadPendingPhotos(); return "home"; }
+    if (remote) { applyRemote(remote); plannerSync(); return "home"; }
+    if (state.profile) { await pushState(); uploadPendingPhotos(); plannerSync(); return "home"; }
     return "onboard";
   }
 
@@ -779,6 +781,7 @@
       uploadPendingPhotos();
       forgetBirthday();
       loadSocial(); // your username and friends; also brings shared sections up to date
+      plannerSync(); // trips: send offline changes, move this phone's trips up, move old weekend plans (once)
       alertsRefresh(); // keeps this phone's alert time zone current
       if (onPassport() && !$(".phone-card") && phoneCardHTML()) redrawListPage(); // the page was drawn before the login was found
     } catch (e) { setSyncStatus("offline"); }
@@ -1258,7 +1261,8 @@
   function openCredits() {
     const list = Object.values(SPOTS).filter(sp => sp.credit && sp.image).sort((a, b) => a.name.localeCompare(b.name));
     openSheet(`
-      <h2 id="sheet-title" tabindex="-1">Photo credits</h2>
+      <h2 id="sheet-title" tabindex="-1">Photo and data credits</h2>
+      <p class="lede">Public holidays in the semester planner come from <a href="https://github.com/commenthol/date-holidays" target="_blank" rel="noopener">date-holidays</a> by commenthol and contributors, mostly based on Wikipedia, under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>. We kept only public holidays for our cities' regions, in English. Full details are in HOLIDAYS-LICENSE.md in the app's code.</p>
       <p class="lede">Most place photos are from Unsplash. These ${list.length} are from Wikimedia Commons, shared by their photographers under free licences.</p>
       <ul class="credit-list">${list.map(sp => `<li><b>${esc(sp.name)}</b>, ${esc(CITIES[sp.cityId].name)}<br><span>${esc(sp.credit.by || "Unknown")}, <a href="${esc(sp.credit.page)}" target="_blank" rel="noopener">${esc(sp.credit.lic)}</a></span></li>`).join("")}</ul>`);
   }
@@ -3530,189 +3534,688 @@
     const pos = await hereNow(); if (pos) { notePosition(pos); maybeNudge(pos); }
   }, 180000);
 
-  /* ---------- Your weekends ---------- */
+  /* ---------- Semester planner (Dec 2026, stage 1; engine in planner.js, holidays in holidays.js) ----------
+     The student's academic schedule (state.schedule, private, in the journal row) + public holidays + their trips
+     -> every day of the term, travel windows and conflicts. Trips, personal and shared, live in one place: the
+     trips table when signed in, state.localTrips on this phone when not (moved up on sign-in). */
   const isoD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const dayFromIso = s => new Date(s + "T12:00");
-  function termRange() {
-    const p = state.profile || {}, t = state.term || {};
-    if (t.start && t.end) return { start: t.start, end: t.end };
-    if (p.mode === "travel" && p.tripFrom && p.tripTo) return { start: p.tripFrom, end: p.tripTo };
-    return null;
-  }
-  function weekendsList() {
-    const r = termRange(); if (!r) return [];
-    const out = [], today = new Date(); today.setHours(12, 0, 0, 0);
-    const d = dayFromIso(r.start); if (d < today) d.setTime(today.getTime());
-    while (d.getDay() !== 6) d.setDate(d.getDate() + 1);           // the next Saturday
-    if (today.getDay() === 0 && isoD(today) >= r.start) d.setDate(d.getDate() - 7); // it's Sunday: this weekend still counts
-    const end = dayFromIso(r.end);
-    for (; d <= end || isoD(d) <= r.end; d.setDate(d.getDate() + 7)) {
-      const sat = isoD(d), fri = new Date(d); fri.setDate(fri.getDate() - 1); const sun = new Date(d); sun.setDate(sun.getDate() + 1);
-      out.push({ sat, fri: isoD(fri), sun: isoD(sun) });
-      if (out.length > 60) break;
+  const PL = window.WQP;
+  // The schedule as stored (raw), with the old term dates / a traveller's trip dates as the start and end if unset.
+  function scheduleRaw() {
+    const p = state.profile || {}, s = Object.assign({}, state.schedule || {});
+    if (!s.start || !s.end) {
+      const t = state.term || {};
+      if (t.start && t.end) { s.start = t.start; s.end = t.end; }
+      else if (p.mode === "travel" && p.tripFrom && p.tripTo) { s.start = p.tripFrom; s.end = p.tripTo; }
     }
-    return out;
+    if (!s.baseCity) s.baseCity = p.city || "";
+    return s;
   }
-  function weekendStatus(w) {
-    const plan = (state.weekendPlans || {})[w.sat] || {};
-    const trip = (social.trips || []).find(t => t.start_date && t.start_date <= w.sun && (t.end_date || t.start_date) >= w.fri);
-    if (trip) return { kind: "trip", text: `${trip.title}`, trip };
-    if (plan.busy) return { kind: "busy", text: plan.note || "Busy" };
-    if (plan.cityId && CITIES[plan.cityId]) return { kind: "plan", text: CITIES[plan.cityId].name, cityId: plan.cityId };
-    return { kind: "free", text: "Free" };
+  const schedule = () => PL.cleanSchedule(scheduleRaw());
+  function termRange() { const s = schedule(); return s.start && s.end ? { start: s.start, end: s.end } : null; }
+  function setSchedule(patch) {
+    const s = Object.assign({}, state.schedule || scheduleRaw(), patch);
+    state.schedule = s;
+    if (s.start && s.end) state.term = { start: s.start, end: s.end }; // older versions of the app on other phones read this
+    save();
   }
-  // "Sat 26 – Sun 27 Dec" (or "Sat 31 Jan – Sun 1 Feb"), the same in every language's order
-  const wkLabel = w => {
-    const a = dayFromIso(w.sat), b = dayFromIso(w.sun), wd = d => d.toLocaleDateString(undefined, { weekday: "short" }), mo = d => d.toLocaleDateString(undefined, { month: "short" });
-    return `${wd(a)} ${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + mo(a) : ""} – ${wd(b)} ${b.getDate()} ${mo(b)}`;
-  };
-  /* ---------- Your semester: the heart of the app (owner, Dec 24 2026) ----------
-     One card at the top of the Passport and of Trips: where you are in the term, the weekends left and how many are
-     planned, and the next weekend with a tap to plan it. Before the term: a countdown. After it: the semester recap.
-     No term dates yet: two date boxes right in the card. Travellers see their trip dates the same way. */
+  const baseCity = () => CITIES[schedule().baseCity] || homeCity();
+  function holidaysFor(cityId) {
+    const H = window.WQ_HOLIDAYS; if (!H || !cityId) return [];
+    return (H.regions || {})[(H.cities || {})[cityId]] || [];
+  }
+  const isTraveller = () => (state.profile || {}).mode === "travel";
+  const plToday = () => PL.todayIn((baseCity() || {}).tz);
+  function plannerData() {
+    const s = schedule(), b = baseCity(), today = PL.todayIn(b && b.tz);
+    const trips = myTrips().filter(t => t.start).map(t => ({ id: t.id, title: t.title, status: t.status, start: t.start, end: t.end || t.start }));
+    const days = PL.buildDays({ schedule: s, holidays: holidaysFor(b && b.id), trips, today, travel: isTraveller() });
+    const windows = PL.findWindows(days, { from: today });
+    return { s, base: b, today, days, windows, sum: PL.summary(days, windows, { today }) };
+  }
+  const fmtDay = (iso, o) => dayFromIso(iso).toLocaleDateString(undefined, o || { weekday: "short", day: "numeric", month: "short" });
+  function rangeText(a, b) {
+    if (!b || a === b) return fmtDay(a);
+    const A = dayFromIso(a), B = dayFromIso(b), wd = d => d.toLocaleDateString(undefined, { weekday: "short" }), mo = d => d.toLocaleDateString(undefined, { month: "short" });
+    return `${wd(A)} ${A.getDate()}${A.getMonth() !== B.getMonth() ? " " + mo(A) : ""} – ${wd(B)} ${B.getDate()} ${mo(B)}`;
+  }
+  const wkLabel = w => rangeText(w.sat, w.sun); // kept for older callers
+  const WIN_WORD = { weekend: "Weekend", long: "Long weekend", break: "Break" };
+  const DAY_WORD = { free: "Free", partial: "Free after class", class: "Class day", unknown: "Not known yet", holiday: "Public holiday", break: "Break", exam: "Exams", busy: "Busy", planned: "Trip planned", booked: "Trip booked" };
+  // Ideas for a window: straight-line distance only, within a stated reach (no travel times yet, so we don't invent them).
+  const REACH_KM = { weekend: 800, long: 1600, break: Infinity };
+  function windowIdeas(win, n = 3) {
+    const h = baseCity(); if (!h) return [];
+    const reach = REACH_KM[win ? win.kind : "weekend"];
+    const planned = new Set(myTrips().filter(t => t.status !== "idea" && (t.end || t.start || "") >= plToday()).flatMap(t => [t.city, ...(t.extra || [])]));
+    const been = new Set(allStamps().keys());
+    const wish = new Set(state.wishCities);
+    const pool = Object.values(CITIES).filter(c => c.id !== h.id && !planned.has(c.id) && (wish.has(c.id) || !been.has(c.id)));
+    return pool.map(c => ({ c, km: kmBetween(h, c), wish: wish.has(c.id), newCo: !visitedCountries().has((DATA.countries.find(co => co.cities.includes(c.id)) || {}).id) }))
+      .filter(x => x.km <= reach)
+      .sort((a, b) => (b.wish - a.wish) || (a.km - b.km)).slice(0, n);
+  }
+  const weekendIdeas = () => windowIdeas({ kind: "weekend" }); // older callers
+
+  /* ----- The semester card (Passport and Trips) ----- */
   function semesterCardHTML(where) {
     const p = state.profile || {}; if (!p.city) return "";
-    const r = termRange(), word = p.mode === "travel" ? "trip" : "semester";
+    const word = isTraveller() ? "trip" : "semester";
+    const r = termRange();
     if (!r) return `<section class="sem sem-ask">
         <h2>Your ${word}</h2>
-        <p>Add your ${word === "trip" ? "trip" : "term"} dates to see the weekends you have left and plan them.</p>
+        <p>Add your ${word === "trip" ? "trip" : "term"} dates to see the weeks you have left and when you're free to travel.</p>
         <form class="recap-dates sem-form" data-semform="${where}">
           <label>${word === "trip" ? "Trip starts" : "Term starts"}<input type="date" name="a" required></label>
           <label>${word === "trip" ? "Trip ends" : "Term ends"}<input type="date" name="b" required></label>
           <button class="btn primary" type="submit">Save</button></form>
       </section>`;
-    const DAYMS = 86400000, today = new Date(); today.setHours(12, 0, 0, 0);
-    const a = dayFromIso(r.start), b = dayFromIso(r.end);
-    const totalDays = Math.max(1, Math.round((b - a) / DAYMS) + 1);
-    const fmt = d => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-    if (today < a) {
-      const n = Math.round((a - today) / DAYMS);
-      return `<section class="sem"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">Dates</a></div>
-        <p class="sem-big">Starts in ${n} ${n === 1 ? "day" : "days"}</p>
-        <p class="sem-sub">${esc(fmt(a))} – ${esc(fmt(b))} · ${weekendsList().length} weekends to plan</p>
-        <a class="btn primary block" href="#/weekends">Plan your weekends</a></section>`;
-    }
-    if (today > b) {
-      const n = Math.round((today - b) / DAYMS);
-      return `<section class="sem sem-done"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">Dates</a></div>
-        <p class="sem-big">${n <= 1 ? "Just finished" : `Finished ${n} days ago`}</p>
-        <p class="sem-sub">${esc(fmt(a))} – ${esc(fmt(b))}</p>
+    const d = plannerData(), sm = d.sum, fmt = iso => fmtDay(iso, { day: "numeric", month: "short" });
+    if (sm.state === "before") return `<section class="sem"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
+        <p class="sem-big">Starts in ${sm.startsIn} ${sm.startsIn === 1 ? "day" : "days"}</p>
+        <p class="sem-sub">${esc(fmt(r.start))} – ${esc(fmt(r.end))} · ${d.windows.length} ${d.windows.length === 1 ? "travel window" : "travel windows"}</p>
+        <a class="btn primary block" href="#/semester">Open your semester planner</a></section>`;
+    if (sm.state === "after") return `<section class="sem sem-done"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
+        <p class="sem-big">${-PL.diffDays(d.today, r.end) <= 1 ? "Just finished" : `Finished ${-PL.diffDays(d.today, r.end)} days ago`}</p>
+        <p class="sem-sub">${esc(fmt(r.start))} – ${esc(fmt(r.end))}</p>
         <a class="btn primary block" href="#/recap/c${r.start.replace(/-/g, "")}-${r.end.replace(/-/g, "")}">See your ${word} recap</a></section>`;
-    }
-    const day = Math.round((today - a) / DAYMS) + 1, left = Math.round((b - today) / DAYMS);
-    const week = Math.ceil(day / 7), weeks = Math.ceil(totalDays / 7);
-    const ws = weekendsList(), st = ws.map(w => ({ w, s: weekendStatus(w) }));
-    const planned = st.filter(x => x.s.kind === "plan").length, withFr = st.filter(x => x.s.kind === "trip").length, free = st.filter(x => x.s.kind === "free").length;
-    const next = st[0];
-    const nextLine = !next ? "" : next.s.kind === "trip" ? `With friends: ${esc(next.s.text)}` : next.s.kind === "plan" ? `${CITIES[next.s.cityId].flag} ${esc(CITIES[next.s.cityId].name)}` : next.s.kind === "busy" ? "Busy" : "Free";
-    const ideas = next && next.s.kind === "free" ? weekendIdeas().slice(0, 2) : [];
+    const next = d.windows[0], pct = Math.min(100, Math.round(sm.dayNo / sm.total * 100));
+    const nextTrip = myTrips().filter(t => t.status !== "idea" && t.start && (t.end || t.start) >= d.today).sort((a, b) => a.start.localeCompare(b.start))[0];
     return `<section class="sem sem-now">
         <div class="sem-l">
-        <div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">All weekends</a></div>
-        <p class="sem-big">${word === "trip" ? `Day ${day} of ${totalDays}` : `Week ${week} of ${weeks}`}</p>
-        <div class="sem-bar" role="img" aria-label="${Math.round(day / totalDays * 100)}% of your ${word} done"><i style="width:${Math.min(100, Math.round(day / totalDays * 100))}%"></i></div>
-        <p class="sem-sub">${left} ${left === 1 ? "day" : "days"} left · until ${esc(fmt(b))}</p>
+        <div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
+        <p class="sem-big">${word === "trip" ? `Day ${sm.dayNo} of ${sm.total}` : `Week ${sm.week} of ${sm.weeks}`}</p>
+        <div class="sem-bar" role="img" aria-label="${pct}% of your ${word} done"><i style="width:${pct}%"></i></div>
+        <p class="sem-sub">${sm.daysLeft} ${sm.daysLeft === 1 ? "day" : "days"} left · until ${esc(fmt(r.end))}</p>
         </div><div class="sem-r">
-        ${ws.length ? `<div class="sem-stats">
-          <div><b>${ws.length}</b><span>${ws.length === 1 ? "weekend" : "weekends"} left</span></div>
-          <div><b>${planned + withFr}</b><span>planned</span></div>
-          <div><b>${free}</b><span>free</span></div></div>` : ""}
-        ${next ? `<button class="sem-next sem-${next.s.kind}" data-semwk="${next.w.sat}">
-          <small>${today.getDay() === 6 || today.getDay() === 0 ? "This weekend" : "Next weekend"} · ${esc(wkLabel(next.w))}</small>
-          <b>${nextLine}</b>
-          ${ideas.length ? `<span>Ideas: ${ideas.map(x => `${esc(x.c.name)} (${x.km.toLocaleString()} km)`).join(", ")}</span>` : `<span>Tap to change</span>`}
-        </button>` : ""}
-        <a class="btn line block" href="#/weekends">Plan your weekends</a>
+        <div class="sem-stats">
+          <div><b>${sm.weeksLeft}</b><span>${sm.weeksLeft === 1 ? "week" : "weeks"} left</span></div>
+          <div><b>${d.windows.length}</b><span>free ${d.windows.length === 1 ? "window" : "windows"}</span></div>
+          <div><b>${sm.plannedTrips}</b><span>${sm.plannedTrips === 1 ? "trip" : "trips"} planned</span></div></div>
+        ${next ? `<button class="sem-next sem-free" data-semwin="${next.start}">
+          <small>Next free · ${esc(WIN_WORD[next.kind])}${next.sure ? "" : ", probably"}</small>
+          <b>${esc(rangeText(next.start, next.end))}</b>
+          <span>${esc(next.reasons[0] || "")}</span>
+        </button>` : nextTrip ? `<a class="sem-next sem-plan" href="${tripHref(nextTrip)}"><small>Next trip</small><b>${esc(nextTrip.title)}</b><span>${esc(rangeText(nextTrip.start, nextTrip.end))}</span></a>` : ""}
+        <a class="btn line block" href="#/semester">Open your semester planner</a>
       </div></section>`;
   }
-  // Wire the card wherever it's drawn (Passport, Trips).
   function bindSemester(root) {
     root.querySelectorAll("[data-semform]").forEach(f => f.onsubmit = e => {
       e.preventDefault();
       const a = f.elements.a.value, b = f.elements.b.value;
       if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; }
-      state.term = { start: a, end: b }; save(); redrawListPage(); toast("Saved. Here are your weekends.");
+      setSchedule({ start: a, end: b }); redrawListPage(); toast("Saved. Your semester planner is ready.");
     });
-    root.querySelectorAll("[data-semwk]").forEach(btn => btn.onclick = () => { const w = weekendsList().find(x => x.sat === btn.dataset.semwk); if (w) openWeekend(w); });
+    root.querySelectorAll("[data-semwin]").forEach(btn => btn.onclick = () => { const w = plannerData().windows.find(x => x.start === btn.dataset.semwin); if (w) openWindowSheet(w); });
   }
-  function weekendsCardHTML() {
-    if (!state.profile) return "";
-    const ws = weekendsList();
-    const free = ws.filter(w => weekendStatus(w).kind === "free").length;
-    return `<a class="wk-card" href="#/weekends">
-        <span class="wk-card-n">${ws.length ? free : "?"}</span>
-        <span><b>${ws.length ? `${free} free ${free === 1 ? "weekend" : "weekends"} left` : "Your weekends this semester"}</b>
-        <small>${ws.length ? `of ${ws.length} until ${esc(dayFromIso(termRange().end).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}. Plan where they go.` : "Add your term dates and see every weekend you have left."}</small></span></a>`;
-  }
-  function weekendIdeas(exclude) {
-    const h = homeCity(); if (!h) return [];
-    const planned = new Set(Object.values(state.weekendPlans || {}).map(p => p.cityId).filter(Boolean));
-    const been = new Set(allStamps().keys());
-    const wish = state.wishCities.map(id => CITIES[id]).filter(c => c && c.id !== h.id && !planned.has(c.id) && c.id !== exclude);
-    const pool = wish.length ? wish : Object.values(CITIES).filter(c => c.id !== h.id && !been.has(c.id) && !planned.has(c.id));
-    return pool.map(c => ({ c, km: kmBetween(h, c) })).filter(x => x.km <= 1500).sort((a, b) => a.km - b.km).slice(0, 3);
-  }
-  function viewWeekends() {
+
+  /* ----- The planner page: #/semester ----- */
+  let plShowAllWins = false;
+  function viewSemester() {
     setTab("travel");
-    document.title = "Your weekends · WanderQuest";
-    const r = termRange(), p = state.profile || {};
-    if (user && !social.tripsLoaded) loadTrips().then(() => { if (/^#\/weekends/.test(location.hash)) viewWeekends(); });
-    const termForm = `<form class="recap-dates wk-term" id="wk-term">
-        <label>${p.mode === "travel" ? "Trip starts" : "Term starts"}<input type="date" id="wk-a" value="${esc((r || {}).start || "")}" required></label>
-        <label>${p.mode === "travel" ? "Trip ends" : "Term ends"}<input type="date" id="wk-b" value="${esc((r || {}).end || "")}" required></label>
-        <button class="btn primary" type="submit">Save</button></form>`;
-    const ws = weekendsList();
+    const word = isTraveller() ? "trip" : "semester";
+    document.title = `Your ${word} · WanderQuest`;
+    if (user && !social.tripsLoaded && !social.tripsLoading) { social.tripsLoading = true; loadTrips().then(() => { social.tripsLoading = false; if (/^#\/semester/.test(location.hash)) viewSemester(); }); }
+    const r = termRange();
+    if (!r) {
+      main.innerHTML = `<div class="v2 rpage pl"><header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your ${word}</h1>
+        <p>Add your ${word === "trip" ? "trip" : "term"} dates to start. Everything else (classes, breaks, exams) can come later.</p></header>
+        <div class="rtools"><form class="recap-dates" id="pl-first"><label>Starts<input type="date" id="pl-a" required></label><label>Ends<input type="date" id="pl-b" required></label><button class="btn primary" type="submit">Save</button></form></div>
+        ${tripListHTML()}</div>`;
+      $("#pl-first").onsubmit = e => { e.preventDefault(); const a = $("#pl-a").value, b = $("#pl-b").value; if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; } setSchedule({ start: a, end: b }); viewSemester(); };
+      bindTripList(main);
+      return;
+    }
+    const d = plannerData(), sm = d.sum, s = d.s;
+    const wins = plShowAllWins ? d.windows : d.windows.slice(0, 6);
+    const attention = [];
+    if (!isTraveller() && !s.classesKnown) attention.push(`<button class="pl-att" data-plopen="classes"><b>Add your weekly classes</b><span>Until you do, weekdays show as “not known” and only weekends and holidays count as free.</span></button>`);
+    if (sm.conflicts) attention.push(`<button class="pl-att pl-att-warn" data-plopen="conflicts"><b>${sm.conflicts} ${sm.conflicts === 1 ? "clash" : "clashes"} to look at</b><span>${esc(firstConflictText(d.days, d.today))}</span></button>`);
+    if (sm.unconfirmedHolidays) attention.push(`<button class="pl-att" data-plopen="holidays"><b>${sm.unconfirmedHolidays} public ${sm.unconfirmedHolidays === 1 ? "holiday" : "holidays"} to confirm</b><span>Universities sometimes teach on holidays. Tell us which ones yours closes.</span></button>`);
+    const mig = migrationNoteHTML();
     main.innerHTML = `
-      <div class="v2 rpage">
-        <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your weekends</h1>
-          <p>${r ? `Every weekend until ${esc(dayFromIso(r.end).toLocaleDateString(undefined, { day: "numeric", month: "long" }))}. Tap one to plan it.` : "Add your term dates to see every weekend you have left."}</p></header>
-        <div class="rtools">${termForm}</div>
-        ${r && !ws.length ? `<p class="row-note">No weekends left in these dates.</p>` : ""}
-        <ol class="wk-list">${ws.map(w => {
-          const st = weekendStatus(w), ideas = st.kind === "free" ? weekendIdeas() : [];
-          return `<li><button class="wk wk-${st.kind}" data-wk="${w.sat}">
-            <span class="wk-d">${esc(wkLabel(w))}</span>
-            <span class="wk-s"><b>${st.kind === "trip" ? "With friends: " : st.kind === "plan" ? `${CITIES[st.cityId].flag} ` : ""}${esc(st.text)}</b>
-            ${st.kind === "free" && ideas.length ? `<small>Ideas: ${ideas.map(x => `${esc(x.c.name)} ${x.km.toLocaleString()} km`).join(" · ")}</small>` : ""}</span>
-          </button></li>`; }).join("")}</ol>
+      <div class="v2 rpage pl">
+        <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your ${word}</h1>
+          <p>${esc(rangeText(r.start, r.end))}${d.base ? ` · ${esc(d.base.name)} time` : ""}</p></header>
+        ${mig}
+        <section class="pl-over" aria-label="Overview">
+          <div><b>${sm.state === "before" ? sm.startsIn : sm.weeksLeft}</b><span>${sm.state === "before" ? (sm.startsIn === 1 ? "day to go" : "days to go") : sm.weeksLeft === 1 ? "week left" : "weeks left"}</span></div>
+          <div><b>${d.windows.length}</b><span>free ${d.windows.length === 1 ? "window" : "windows"}</span></div>
+          <div><b>${sm.plannedTrips}</b><span>${sm.plannedTrips === 1 ? "trip planned" : "trips planned"}</span></div>
+          <div><b>${sm.nextBreak ? esc(fmtDay(sm.nextBreak.from, { day: "numeric", month: "short" })) : "–"}</b><span>${sm.nextBreak ? esc(sm.nextBreak.label || "Next break") : "No break entered"}</span></div>
+        </section>
+        ${attention.length ? `<div class="pl-atts">${attention.join("")}</div>` : ""}
+        <section class="pl-sec" aria-labelledby="pl-tl-h">
+          <div class="pl-h"><h2 id="pl-tl-h">Your ${word}, day by day</h2><button class="link-btn" id="pl-legend-btn" aria-expanded="false" aria-controls="pl-legend">What the colours mean</button></div>
+          <div class="pl-legend" id="pl-legend" hidden>${["free", "partial", "holiday", "break", "class", "unknown", "exam", "busy", "planned", "booked"].map(k => `<span><i class="pl-d pl-${k}" aria-hidden="true"></i>${DAY_WORD[k]}</span>`).join("")}<span><i class="pl-d pl-free pl-clash" aria-hidden="true"></i>Clash</span></div>
+          ${timelineHTML(d)}
+        </section>
+        <section class="pl-sec" aria-labelledby="pl-w-h">
+          <div class="pl-h"><h2 id="pl-w-h">When you're free to travel</h2></div>
+          ${d.windows.length ? `<ol class="pl-wins">${wins.map(w => windowRowHTML(w)).join("")}</ol>
+            ${d.windows.length > 6 ? `<button class="btn line" id="pl-allwins">${plShowAllWins ? "Show fewer" : `Show all ${d.windows.length}`}</button>` : ""}`
+          : `<p class="row-note">${sm.state === "after" ? "This term is over." : "No free stretch of two days or more is left in these dates."}</p>`}
+        </section>
+        ${tripListHTML()}
+        ${scheduleSectionHTML(d)}
       </div>`;
-    $("#wk-term").onsubmit = e => {
-      e.preventDefault();
-      const a = $("#wk-a").value, b = $("#wk-b").value;
-      if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; }
-      state.term = { start: a, end: b }; save(); viewWeekends();
-    };
-    main.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => openWeekend(ws.find(w => w.sat === b.dataset.wk)));
+    bindSemesterPage(d);
   }
-  function openWeekend(w) {
-    const st = weekendStatus(w), plan = (state.weekendPlans || {})[w.sat] || {};
-    const ideas = weekendIdeas();
-    const setPlan = v => { state.weekendPlans = Object.assign({}, state.weekendPlans); if (v) state.weekendPlans[w.sat] = v; else delete state.weekendPlans[w.sat]; save(); closeSheet(); if (/^#\/weekends/.test(location.hash)) viewWeekends(); else redrawListPage(); };
-    openSheet(`
-      <h2 id="sheet-title" tabindex="-1">${esc(wkLabel(w))}</h2>
-      ${st.kind === "trip" ? `<p class="lede">You're going to ${esc(CITIES[st.trip.city] ? CITIES[st.trip.city].name : st.trip.title)} with friends.</p><a class="btn primary block" href="#/trip/${st.trip.id}">Open the trip</a>` : `
-      <label class="ofield">Where to?<select id="wk-city" data-search="Where to this weekend?"><option value="">Choose a city</option>${CITY_LIST.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}"${plan.cityId === c.id ? " selected" : ""}>${esc(c.name)}, ${esc(c.country)}</option>`).join("")}</select></label>
-      ${ideas.length ? `<p class="set-h">Close by from your list</p><div class="fchips" style="padding:0">${ideas.map(x => `<button class="fchip" data-wkidea="${x.c.id}">${x.c.flag} ${esc(x.c.name)} · ${x.km.toLocaleString()} km</button>`).join("")}</div>` : ""}
-      <div class="stack" style="margin-top:16px">
-        ${user ? `<button class="btn line block" id="wk-friends">Plan it with friends</button>` : ""}
-        <button class="btn line block" id="wk-busy">${plan.busy ? "Not busy after all" : "I'm busy (exams, class trip…)"}</button>
-        ${plan.cityId || plan.busy ? `<button class="btn danger" id="wk-clear">Clear this weekend</button>` : ""}
-      </div>`}`, body => {
-      const sel = $("#wk-city", body);
-      if (sel) sel.onchange = () => { if (sel.value) { setPlan({ cityId: sel.value }); toast(`${CITIES[sel.value].name} planned`); } };
-      body.querySelectorAll("[data-wkidea]").forEach(b => b.onclick = () => { setPlan({ cityId: b.dataset.wkidea }); toast(`${CITIES[b.dataset.wkidea].name} planned`); });
-      const busy = $("#wk-busy", body); if (busy) busy.onclick = () => setPlan(plan.busy ? null : { busy: true });
-      const clr = $("#wk-clear", body); if (clr) clr.onclick = () => setPlan(null);
-      const fr = $("#wk-friends", body); if (fr) fr.onclick = () => openTripCreator({ city: sel && sel.value || plan.cityId || (ideas[0] && ideas[0].c.id) || "", start: w.fri, end: w.sun });
+  // #/semester#trips scrolls to the trip list; #/semester?trip=<id> opens that trip.
+  function semesterDeepLink(h) {
+    const tid = (h.match(/[?&]trip=([\w-]+)/) || [])[1];
+    if (tid) { const t = myTrips().find(x => x.id === tid); if (t) setTimeout(() => openTripEditor(t), 0); }
+    if (/#trips$/.test(h)) setTimeout(() => { const el = $("#trips"); if (el) el.scrollIntoView({ block: "start" }); }, 0);
+  }
+  function firstConflictText(days, today) { const x = days.find(dd => dd.date >= today && dd.conflicts.length); return x ? `${fmtDay(x.date)}: ${x.conflicts[0].text}` : ""; }
+  function windowRowHTML(w) {
+    return `<li><button class="pl-win${w.sure ? "" : " pl-maybe"}" data-plwin="${w.start}">
+      <span class="pl-win-d"><b>${esc(rangeText(w.start, w.end))}</b><small>${esc(WIN_WORD[w.kind])} · ${w.fullDays} ${w.fullDays === 1 ? "day" : "days"}${w.leadDay ? ` + ${esc(PL.WD[PL.dow(w.leadDay.date)])} afternoon` : ""}</small></span>
+      <span class="pl-win-r">${w.sure ? "" : `<em>Probably free</em>`}${esc(w.reasons.filter(r => r !== "Weekend").slice(0, 2).join(" · "))}</span>
+    </button></li>`;
+  }
+  function timelineHTML(d) {
+    const wk = PL.weeks(d.days), head = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return `<div class="pl-tl" id="pl-tl" tabindex="-1">
+      <div class="pl-row pl-head" aria-hidden="true"><span></span>${head.map(x => `<span>${x.slice(0, 1)}<span class="pl-full">${x.slice(1)}</span></span>`).join("")}</div>
+      ${wk.map(w => `<div class="pl-row${w.days.some(x => x && x.today) ? " pl-thisweek" : ""}"><span class="pl-wk">${esc(fmtDay(w.monday, { day: "numeric", month: "short" }))}</span>${w.days.map(x => x ? dayCellHTML(x) : `<span class="pl-d pl-none" aria-hidden="true"></span>`).join("")}</div>`).join("")}
+    </div>`;
+  }
+  function dayLabel(x) {
+    const st = x.reservedBy ? DAY_WORD[x.status] : x.kind === "holiday" && !x.sure ? "Public holiday, probably free" : DAY_WORD[x.kind];
+    return `${fmtDay(x.date, { weekday: "long", day: "numeric", month: "long" })}: ${st}${x.why[0] ? ". " + x.why[0] : ""}${x.conflicts.length ? `. Clash: ${x.conflicts[0].text}` : ""}`;
+  }
+  function dayCellHTML(x) {
+    const k = x.reservedBy ? x.status : x.kind;
+    return `<button class="pl-d pl-${k}${x.past ? " pl-past" : ""}${x.today ? " pl-today" : ""}${x.conflicts.length ? " pl-clash" : ""}${x.kind === "holiday" && !x.sure ? " pl-maybe" : ""}" data-plday="${x.date}" aria-label="${esc(dayLabel(x))}"><span aria-hidden="true">${dayFromIso(x.date).getDate()}</span></button>`;
+  }
+  function scheduleSectionHTML(d) {
+    const s = d.s, wd = n => PL.WD[n].slice(0, 3);
+    const hols = d.days.filter(x => x.holiday && !x.weekend && x.date >= d.today);
+    const blocks = s.blocks.slice().sort((a, b) => a.from.localeCompare(b.from));
+    return `<section class="pl-sec pl-sched" aria-labelledby="pl-s-h" id="pl-sched">
+      <div class="pl-h"><h2 id="pl-s-h">Your schedule</h2></div>
+      <p class="fhint">Only you see this. It always counts for more than public holidays.</p>
+      <div class="pl-cards">
+        <div class="fcard pl-card"><h3>Dates</h3><p>${esc(rangeText(s.start, s.end))}</p><p class="fhint">Base city: ${d.base ? esc(d.base.name) : "–"} (its time zone is used for every day)</p><button class="btn line" data-plopen="term">Change</button></div>
+        ${isTraveller() ? "" : `<div class="fcard pl-card"><h3>Weekly classes</h3>
+          ${s.classes.length ? `<ul class="pl-list">${s.classes.map(c => `<li>${esc(c.days.map(wd).join(", "))} · ${esc(c.start)}–${esc(c.end)}${c.label ? ` · ${esc(c.label)}` : ""}</li>`).join("")}</ul>` : `<p>${s.classesKnown ? "No regular classes." : "Not added yet."}</p>`}
+          <p class="fhint">You can leave for a trip after classes that end by ${esc(s.leaveAfter)}.</p>
+          <button class="btn line" data-plopen="classes">${s.classes.length || s.classesKnown ? "Change" : "Add classes"}</button></div>`}
+        <div class="fcard pl-card"><h3>Breaks, exams and busy dates</h3>
+          ${blocks.length ? `<ul class="pl-list">${blocks.map(b => `<li><button class="link-btn" data-plblock="${esc(b.id)}">${esc(PL.BLOCK_WORD[b.kind])}: ${esc(b.label || PL.BLOCK_WORD[b.kind])} · ${esc(rangeText(b.from, b.to))}</button></li>`).join("")}</ul>` : `<p>None yet. Add your university's breaks and exam weeks: no website knows them.</p>`}
+          <div class="pl-btns"><button class="btn line" data-plnewblock="break">Add a break</button><button class="btn line" data-plnewblock="exam">Add exams</button><button class="btn line" data-plnewblock="busy">Add a busy date</button></div></div>
+        <div class="fcard pl-card" id="pl-hols"><h3>Public holidays${d.base ? ` in ${esc(d.base.name)}` : ""}</h3>
+          ${hols.length ? `<ul class="pl-list pl-hols">${hols.map(x => `<li><span><b>${esc(fmtDay(x.date))}</b> ${esc(x.holiday.name)}${x.holiday.lunar ? " <small>(set by the moon, may move by a day)</small>" : ""}</span>
+            <span class="pl-seg" role="group" aria-label="Is your university closed on ${esc(fmtDay(x.date))}?">
+              <button data-plhol="${x.date}" data-v="closed" aria-pressed="${x.holidayAnswer === "closed"}">Closed</button>
+              <button data-plhol="${x.date}" data-v="classes" aria-pressed="${x.holidayAnswer === "classes"}">Classes</button></span></li>`).join("")}</ul>
+            <p class="fhint">A public holiday isn't always a day off at university. Until you answer, it counts as “probably free”.</p>` : `<p>No more weekday holidays this term.</p>`}
+          <p class="fhint">Holiday data: date-holidays, CC BY-SA (Settings → Photo and data credits).</p></div>
+      </div></section>`;
+  }
+  function bindSemesterPage(d) {
+    const lb = $("#pl-legend-btn"); if (lb) lb.onclick = () => { const l = $("#pl-legend"); l.hidden = !l.hidden; lb.setAttribute("aria-expanded", String(!l.hidden)); };
+    main.querySelectorAll("[data-plday]").forEach(b => b.onclick = () => openDaySheet(b.dataset.plday));
+    main.querySelectorAll("[data-plwin]").forEach(b => b.onclick = () => { const w = plannerData().windows.find(x => x.start === b.dataset.plwin); if (w) openWindowSheet(w); });
+    const all = $("#pl-allwins"); if (all) all.onclick = () => { plShowAllWins = !plShowAllWins; viewSemester(); };
+    main.querySelectorAll("[data-plopen]").forEach(b => b.onclick = () => {
+      const k = b.dataset.plopen;
+      if (k === "term") openTermEditor(); else if (k === "classes") openClassesEditor();
+      else if (k === "holidays") { const h = $("#pl-hols"); if (h) { h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); const f = h.querySelector("button"); if (f) f.focus({ preventScroll: true }); } }
+      else if (k === "conflicts") { const x = plannerData().days.find(dd => dd.date >= d.today && dd.conflicts.length); if (x) openDaySheet(x.date); }
     });
+    main.querySelectorAll("[data-plnewblock]").forEach(b => b.onclick = () => openBlockEditor(null, b.dataset.plnewblock));
+    main.querySelectorAll("[data-plblock]").forEach(b => b.onclick = () => openBlockEditor(schedule().blocks.find(x => x.id === b.dataset.plblock)));
+    main.querySelectorAll("[data-plhol]").forEach(b => b.onclick = () => {
+      const raw = Object.assign({}, (state.schedule || {}).holidays || {}), cur = raw[b.dataset.plhol];
+      if (cur === b.dataset.v) delete raw[b.dataset.plhol]; else raw[b.dataset.plhol] = b.dataset.v;
+      setSchedule({ holidays: raw }); viewSemester();
+      const again = main.querySelector(`[data-plhol="${b.dataset.plhol}"][data-v="${b.dataset.v}"]`); if (again) again.focus();
+    });
+    const mn = $("#pl-mig-ok"); if (mn) mn.onclick = () => { const m = state.migrations && state.migrations.weekendPlans; if (m) { m.seen = true; save(); } const n = $("#pl-mig"); if (n) n.remove(); };
+    const md = $("#pl-mig-more"); if (md) md.onclick = openMigrationReport;
+    bindTripList(main);
+    // Scroll the timeline to this week (inside its own box), without moving the page.
+    const tl = $("#pl-tl"), cur = tl && tl.querySelector(".pl-thisweek");
+    if (tl && cur && tl.scrollHeight > tl.clientHeight) tl.scrollTop = Math.max(0, cur.offsetTop - tl.offsetTop - 40);
+  }
+
+  /* ----- Sheets: a day, a window ----- */
+  function openDaySheet(date) {
+    const d = plannerData(), x = d.days.find(dd => dd.date === date); if (!x) return;
+    const raw = (state.schedule || {}).days || {};
+    const k = x.reservedBy ? x.status : x.kind;
+    openSheet(`
+      <p class="sheet-sub">${esc(DAY_WORD[k] || "")}${x.kind === "holiday" && !x.sure ? ", probably free" : ""}</p>
+      <h2 id="sheet-title" tabindex="-1">${esc(fmtDay(date, { weekday: "long", day: "numeric", month: "long" }))}</h2>
+      ${x.conflicts.length ? `<div class="pl-clashes" role="alert">${x.conflicts.map(c => `<p><b>Clash:</b> ${esc(c.text)}</p>`).join("")}</div>` : ""}
+      <ul class="pl-why">${x.why.map(w => `<li>${esc(w)}</li>`).join("")}
+        ${x.classes.length ? `<li>Classes: ${x.classes.map(c => `${esc(c.start)}–${esc(c.end)}${c.label ? " " + esc(c.label) : ""}`).join(", ")}</li>` : ""}
+        ${x.blocks.map(b => `<li>${esc(PL.BLOCK_WORD[b.kind])}: ${esc(b.label || PL.BLOCK_WORD[b.kind])} (${esc(rangeText(b.from, b.to))})</li>`).join("")}
+        ${x.holiday && !x.why.some(w => w.includes(x.holiday.name)) ? `<li>Public holiday: ${esc(x.holiday.name)}</li>` : ""}
+        ${x.trips.map(t => `<li>Trip: ${esc(t.title)} (${esc(t.status === "idea" ? "idea, doesn't hold the day" : t.status)})</li>`).join("")}</ul>
+      ${x.holiday && !x.weekend ? `<p class="set-h">Is your university closed on ${esc(x.holiday.name)}?</p>
+        <div class="pl-seg pl-seg-big" role="group"><button data-dh="closed" aria-pressed="${x.holidayAnswer === "closed"}">Closed</button><button data-dh="classes" aria-pressed="${x.holidayAnswer === "classes"}">Classes as usual</button></div>` : ""}
+      <p class="set-h">Your own mark for this day</p>
+      <div class="pl-seg pl-seg-big" role="group"><button data-dm="free" aria-pressed="${raw[date] === "free"}">Free</button><button data-dm="busy" aria-pressed="${raw[date] === "busy"}">Busy</button></div>
+      <p class="fhint">Your mark counts for more than classes or holidays. Tap it again to remove it.</p>
+      <div class="stack" style="margin-top:14px"><button class="btn primary block" id="dy-trip">Plan a trip from this day</button></div>`, body => {
+      body.querySelectorAll("[data-dh]").forEach(b => b.onclick = () => { const h = Object.assign({}, (state.schedule || {}).holidays || {}); if (h[date] === b.dataset.dh) delete h[date]; else h[date] = b.dataset.dh; setSchedule({ holidays: h }); closeSheet(); afterPlannerChange(); });
+      body.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => { const m = Object.assign({}, (state.schedule || {}).days || {}); if (m[date] === b.dataset.dm) delete m[date]; else m[date] = b.dataset.dm; setSchedule({ days: m }); closeSheet(); afterPlannerChange(); });
+      $("#dy-trip", body).onclick = () => { closeSheet(); openTripEditor(null, { start: date, end: date }); };
+    });
+  }
+  function openWindowSheet(w) {
+    const ideas = windowIdeas(w), base = baseCity();
+    openSheet(`
+      <p class="sheet-sub">${esc(WIN_WORD[w.kind])} · ${w.fullDays} free ${w.fullDays === 1 ? "day" : "days"}${w.sure ? "" : " · probably"}</p>
+      <h2 id="sheet-title" tabindex="-1">${esc(rangeText(w.start, w.end))}</h2>
+      <p class="set-h">Why you're free</p>
+      <ul class="pl-why">${w.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${w.sure ? "" : `<p class="fhint">This depends on a public holiday. Check that your university is closed (Your schedule → Public holidays).</p>`}
+      ${ideas.length ? `<p class="set-h">Ideas</p><div class="pl-ideas">${ideas.map(x => `<button class="pl-idea" data-wi="${x.c.id}">
+          <span class="trip-th" style="--acc:${x.c.accent}"><img src="${esc(cityPhoto(x.c))}" alt=""></span>
+          <span><b>${x.c.flag} ${esc(x.c.name)}</b><small>${x.wish ? "On your wishlist · " : ""}${x.km.toLocaleString()} km from ${esc(base.name)}, straight line</small></span></button>`).join("")}</div>
+        <p class="fhint">We don't have travel times yet, so ideas are only cities within ${REACH_KM[w.kind] === Infinity ? "any distance" : REACH_KM[w.kind].toLocaleString() + " km"} for a ${esc(WIN_WORD[w.kind].toLowerCase())}. Check real journey times under Getting there.</p>` : ""}
+      <div class="stack" style="margin-top:14px">
+        <button class="btn primary block" id="ws-plan">Plan a trip these days</button>
+        ${user ? `<button class="btn line block" id="ws-friends">Plan it with friends</button>` : ""}
+      </div>`, body => {
+      const pre = { start: w.leadDay ? w.leadDay.date : w.firstFree, end: w.end };
+      body.querySelectorAll("[data-wi]").forEach(b => b.onclick = () => { closeSheet(); openTripEditor(null, Object.assign({ city: b.dataset.wi }, pre)); });
+      $("#ws-plan", body).onclick = () => { closeSheet(); openTripEditor(null, pre); };
+      const f = $("#ws-friends", body); if (f) f.onclick = () => { closeSheet(); openTripCreator(Object.assign({ city: ideas[0] ? ideas[0].c.id : "" }, pre)); };
+    });
+  }
+  function afterPlannerChange() { const m = location.hash.match(/^#\/trip\/([\w-]+)/); if (/^#\/semester/.test(location.hash)) viewSemester(); else if (m) viewTrip(m[1]); else redrawListPage(); }
+
+  /* ----- Sheets: editing the schedule ----- */
+  // Trip ids are made on the phone (so a retry can never create a second trip); the database wants a UUID.
+  const tripUuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+  function openTermEditor() {
+    const s = schedule(), cities = CITY_LIST.slice().sort((a, b) => a.name.localeCompare(b.name));
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Your ${isTraveller() ? "trip" : "term"} dates</h2>
+      <form class="acct-form" id="te-form">
+        <div class="recap-dates" style="padding:0;background:none"><label>Starts<input type="date" id="te-a" value="${esc(s.start || "")}" required></label><label>Ends<input type="date" id="te-b" value="${esc(s.end || "")}" required></label></div>
+        <label class="ofield">Base city (where your university is)<select id="te-city" data-search="Base city">${cities.map(c => `<option value="${c.id}"${c.id === (s.baseCity || (state.profile || {}).city) ? " selected" : ""}>${c.flag} ${esc(c.name)}</option>`).join("")}</select></label>
+        <p class="fhint" style="margin:0">Days, holidays and “today” follow this city's time zone, wherever you are.</p>
+        <p class="form-err" id="te-err" role="alert"></p>
+        <button class="btn primary block" type="submit">Save</button>
+      </form>`, body => {
+      $("#te-form", body).onsubmit = e => {
+        e.preventDefault();
+        const a = $("#te-a", body).value, b = $("#te-b", body).value;
+        if (!a || !b || a > b) { $("#te-err", body).textContent = "Pick a start date before the end date."; return; }
+        if (PL.diffDays(a, b) > 730) { $("#te-err", body).textContent = "That's more than two years. Check the dates."; return; }
+        setSchedule({ start: a, end: b, baseCity: $("#te-city", body).value }); closeSheet(); afterPlannerChange(); toast("Dates saved");
+      };
+    });
+  }
+  function openClassesEditor() {
+    const s = schedule(), rows = s.classes.length ? s.classes : [];
+    const dayBtns = (c, i) => [1, 2, 3, 4, 5, 6, 7].map(n => `<button type="button" class="pl-dayb" data-ci="${i}" data-n="${n}" aria-pressed="${(c.days || []).includes(n)}" aria-label="${PL.WD[n]}">${PL.WD[n].slice(0, 2)}</button>`).join("");
+    const rowHTML = (c, i) => `<fieldset class="pl-classrow" data-row="${i}"><legend>Class time ${i + 1}</legend>
+      <div class="pl-days" role="group" aria-label="Days">${dayBtns(c, i)}</div>
+      <div class="recap-dates" style="padding:0;background:none"><label>From<input type="time" data-cs="${i}" value="${esc(c.start || "09:00")}"></label><label>To<input type="time" data-ce="${i}" value="${esc(c.end || "11:00")}"></label></div>
+      <label class="ofield">Name (optional, only you see it)<input type="text" maxlength="60" data-cl="${i}" value="${esc(c.label || "")}"></label>
+      <button type="button" class="link-btn" data-crm="${i}">Remove this class time</button></fieldset>`;
+    let list = rows.map(c => Object.assign({}, c));
+    const draw = body => {
+      $("#ce-rows", body).innerHTML = list.length ? list.map(rowHTML).join("") : `<p class="fhint">No class times yet.</p>`;
+      body.querySelectorAll(".pl-dayb").forEach(b => b.onclick = () => { const c = list[+b.dataset.ci], n = +b.dataset.n; c.days = (c.days || []).includes(n) ? c.days.filter(x => x !== n) : [...(c.days || []), n]; b.setAttribute("aria-pressed", String(c.days.includes(n))); });
+      body.querySelectorAll("[data-crm]").forEach(b => b.onclick = () => { read(body); list.splice(+b.dataset.crm, 1); draw(body); });
+    };
+    const read = body => list.forEach((c, i) => { const a = body.querySelector(`[data-cs="${i}"]`), z = body.querySelector(`[data-ce="${i}"]`), l = body.querySelector(`[data-cl="${i}"]`); if (a) c.start = a.value; if (z) c.end = z.value; if (l) c.label = l.value.trim(); });
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Weekly classes</h2>
+      <p class="fhint">Add each regular class time. Days without classes count as free. Only you see this.</p>
+      <form class="acct-form" id="ce-form">
+        <div id="ce-rows"></div>
+        <button type="button" class="btn line block" id="ce-add">${ICON.plus} Add a class time</button>
+        <label class="ofield">I can leave for a trip after classes that end by<input type="time" id="ce-leave" value="${esc(s.leaveAfter)}"></label>
+        <p class="form-err" id="ce-err" role="alert"></p>
+        <button class="btn primary block" type="submit">Save classes</button>
+        <button class="btn line block" type="button" id="ce-none">I have no regular classes</button>
+      </form>`, body => {
+      draw(body);
+      $("#ce-add", body).onclick = () => { read(body); list.push({ id: uid(), days: [], start: "09:00", end: "11:00", label: "" }); draw(body); const last = body.querySelector(`[data-row="${list.length - 1}"] .pl-dayb`); if (last) last.focus(); };
+      $("#ce-none", body).onclick = () => { setSchedule({ classes: [], classesKnown: true, leaveAfter: $("#ce-leave", body).value || "14:00" }); closeSheet(); afterPlannerChange(); toast("Saved: no regular classes"); };
+      $("#ce-form", body).onsubmit = e => {
+        e.preventDefault(); read(body);
+        const bad = list.findIndex(c => !(c.days || []).length || !c.start || !c.end || c.start >= c.end);
+        if (bad >= 0) { $("#ce-err", body).textContent = `Class time ${bad + 1}: pick at least one day, and an end after the start.`; return; }
+        setSchedule({ classes: list.map(c => ({ id: c.id || uid(), days: c.days.slice().sort(), start: c.start, end: c.end, label: c.label || "" })), classesKnown: true, leaveAfter: $("#ce-leave", body).value || "14:00" });
+        closeSheet(); afterPlannerChange(); toast("Classes saved");
+      };
+    });
+  }
+  function openBlockEditor(b, kind) {
+    const k = b ? b.kind : kind, word = { break: "break", exam: "exam period", busy: "busy date" }[k];
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">${b ? "Change" : "Add"} ${esc(word)}</h2>
+      <form class="acct-form" id="be-form">
+        <label class="ofield">Name<input type="text" id="be-l" maxlength="60" value="${esc(b ? b.label : k === "break" ? "Spring break" : k === "exam" ? "Exams" : "")}" placeholder="${k === "busy" ? "e.g. Field trip, family visit" : ""}"></label>
+        <div class="recap-dates" style="padding:0;background:none"><label>From<input type="date" id="be-a" value="${esc(b ? b.from : "")}" required></label><label>To<input type="date" id="be-b" value="${esc(b ? b.to : "")}"></label></div>
+        <p class="fhint" style="margin:0">${k === "break" ? "Breaks are confirmed free time: they count for more than public holidays." : "These days count as busy. A trip planned on them shows as a clash."}</p>
+        <p class="form-err" id="be-err" role="alert"></p>
+        <button class="btn primary block" type="submit">Save</button>
+        ${b ? `<button class="btn danger block" type="button" id="be-del">Remove</button>` : ""}
+      </form>`, body => {
+      $("#be-form", body).onsubmit = e => {
+        e.preventDefault();
+        const a = $("#be-a", body).value, z = $("#be-b", body).value || a;
+        if (!a || z < a) { $("#be-err", body).textContent = "Pick a start date, and an end on or after it."; return; }
+        const raw = ((state.schedule || {}).blocks || []).filter(x => !b || x.id !== b.id);
+        raw.push({ id: b ? b.id : uid(), kind: k, from: a, to: z, label: $("#be-l", body).value.trim() });
+        setSchedule({ blocks: raw }); closeSheet(); afterPlannerChange(); toast("Saved");
+      };
+      const del = $("#be-del", body);
+      if (del) del.onclick = () => { setSchedule({ blocks: ((state.schedule || {}).blocks || []).filter(x => x.id !== b.id) }); closeSheet(); afterPlannerChange(); toast("Removed"); };
+    });
+  }
+
+  /* ----- Trips, personal and shared, in one list ----- */
+  const TRIP_CACHE = "wanderquest.trips", TRIP_OUTBOX = "wanderquest.tripOutbox";
+  const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* full or blocked */ } };
+  // One shape for every trip the app shows. status is the person's own view: "booked" only if THEY marked it booked.
+  function normTrip(t, priv, local) {
+    const p = priv || {};
+    const members = local ? 1 : (t.trip_members || []).length || 1;
+    return { id: t.id, title: t.title, city: t.city, extra: t.extra_cities || t.extra || [], start: t.start_date || t.start || null, end: t.end_date || t.end || null,
+      baseStatus: t.status || "planned", status: p.booked_at ? "booked" : (t.status || "planned"), places: t.places || [], members,
+      shared: members > 1, mine: local || (user && t.created_by === user.id), local: !!local, clientKey: t.client_key || t.clientKey || null,
+      note: p.note || "", ref: p.booking_ref || "", bookedAt: p.booked_at || null, bookingSource: p.booking_source || (p.booked_at ? "self" : null) };
+  }
+  function myTrips() {
+    if (user) {
+      let trips = social.trips, priv = social.tripPriv;
+      if (!trips) { const c = readLS(TRIP_CACHE, null); if (c && c.uid === user.id) { trips = c.trips; priv = c.priv; } }
+      return (trips || []).filter(t => CITIES[t.city]).map(t => normTrip(t, (priv || {})[t.id]));
+    }
+    return (state.localTrips || []).filter(t => CITIES[t.city]).map(t => normTrip(t, t.priv, true));
+  }
+  const tripHref = t => t.local || !t.shared ? `#/semester?trip=${t.id}` : `#/trip/${t.id}`;
+  function tripRowHTML(t) {
+    const c = CITIES[t.city], cities = [c, ...(t.extra || []).map(id => CITIES[id]).filter(Boolean)];
+    const pill = t.status === "booked" ? `<span class="pl-pill pl-pill-booked">Booked · you marked this</span>` : t.status === "idea" ? `<span class="pl-pill">Idea</span>` : `<span class="pl-pill pl-pill-planned">Planned</span>`;
+    return `<button class="frow is-link pl-trip" data-trip="${esc(t.id)}"><span class="trip-th" style="--acc:${c.accent}"><img src="${esc(cityPhoto(c))}" alt=""></span>
+      <span class="frow-t"><b>${esc(t.title)}</b><small>${t.start ? esc(rangeText(t.start, t.end)) : "No dates yet"}${cities.length > 1 ? ` · ${esc(cities.map(x => x.name).join(", "))}` : ""}${t.shared ? ` · with ${t.members - 1} ${t.members === 2 ? "friend" : "friends"}` : ""}</small>${pill}</span>
+      <svg class="frow-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
+  }
+  let plTripTab = "upcoming";
+  function tripListHTML(compact) {
+    const today = plToday(), all = myTrips();
+    const upcoming = all.filter(t => t.status !== "idea" && (!t.start || (t.end || t.start) >= today)).sort((a, b) => (a.start || "9").localeCompare(b.start || "9"));
+    const ideas = all.filter(t => t.status === "idea" && (!t.start || (t.end || t.start) >= today));
+    const past = all.filter(t => t.start && (t.end || t.start) < today).sort((a, b) => b.start.localeCompare(a.start));
+    if (compact) {
+      const next = [...upcoming, ...ideas].slice(0, 3);
+      return `<section class="fcard"><div class="fh2-row"><h2 class="fh2">Your trips</h2><button class="btn primary" data-newtrip>${ICON.plus} New trip</button></div>
+        ${next.length ? `<div class="flist">${next.map(tripRowHTML).join("")}</div>` : `<p class="fnone">Ideas, plans and booked trips, with or without friends, all in one list.</p>`}
+        <a class="btn line block" style="margin-top:12px" href="#/semester#trips">All your trips (${all.length})</a></section>`;
+    }
+    const tabs = [["upcoming", "Planned and booked", upcoming], ["ideas", "Ideas", ideas], ["past", "Past", past]];
+    const cur = tabs.find(x => x[0] === plTripTab) || tabs[0];
+    return `<section class="pl-sec" aria-labelledby="pl-t-h" id="trips">
+      <div class="pl-h"><h2 id="pl-t-h">Your trips</h2><button class="btn primary" data-newtrip>${ICON.plus} New trip</button></div>
+      <div class="fchips pl-tabs" role="tablist" aria-label="Which trips">${tabs.map(([k, l, list]) => `<button class="fchip" role="tab" data-ttab="${k}" aria-selected="${k === cur[0]}">${l} (${list.length})</button>`).join("")}</div>
+      ${cur[2].length ? `<div class="flist pl-trips" role="tabpanel">${cur[2].map(tripRowHTML).join("")}</div>`
+        : `<p class="fnone" role="tabpanel">${cur[0] === "ideas" ? "Ideas don't hold any days. Add one for a place you'd like to go some time." : cur[0] === "past" ? "Trips you've finished show here." : "Nothing planned yet. Pick a free window above, or add a trip."}</p>`}
+      ${tripSyncNote()}
+    </section>`;
+  }
+  function tripSyncNote() {
+    const n = readLS(TRIP_OUTBOX, []).length;
+    if (user && n) return `<p class="fhint">${n} ${n === 1 ? "change" : "changes"} waiting for a connection. They'll be sent automatically.</p>`;
+    if (!user && (state.localTrips || []).length) return `<p class="fhint">Your trips are on this phone only. Make a free account to keep them and plan with friends.</p>`;
+    return "";
+  }
+  function bindTripList(root) {
+    root.querySelectorAll("[data-newtrip]").forEach(b => b.onclick = () => openTripEditor(null, {}));
+    root.querySelectorAll("[data-trip]").forEach(b => b.onclick = () => { const t = myTrips().find(x => x.id === b.dataset.trip); if (!t) return; if (t.shared && !t.local) go("#/trip/" + t.id); else openTripEditor(t); });
+    root.querySelectorAll("[data-ttab]").forEach(b => b.onclick = () => { plTripTab = b.dataset.ttab; afterPlannerChange(); const again = $(`[data-ttab="${plTripTab}"]`); if (again) again.focus(); });
+  }
+  // Create or edit a trip (personal, or the status/booking side of a shared one).
+  function openTripEditor(t, pre = {}) {
+    const editing = !!t, cities = CITY_LIST.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const cur = t || { city: pre.city || "", extra: [], start: pre.start || "", end: pre.end || "", baseStatus: pre.start ? "planned" : "idea", status: pre.start ? "planned" : "idea", note: "", ref: "", bookedAt: null, title: "" };
+    let extra = (cur.extra || []).slice();
+    const opts = sel => `<option value="">Choose a city</option>${cities.map(c => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>${c.flag} ${esc(c.name)}</option>`).join("")}`;
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">${editing ? esc(cur.title) : "New trip"}</h2>
+      ${editing && t.shared ? `<p class="fhint">A trip with friends: everyone on it sees the dates and cities. Your booking, reference and note are only yours.</p>` : ""}
+      <form class="acct-form" id="tr-form">
+        <label class="ofield">Where to?<select id="tr-city" data-search="Where to?">${opts(cur.city)}</select></label>
+        <div class="ofield"><span>More cities on this trip (up to 4)</span><div class="fchips" id="tr-extra" style="padding:0"></div>
+          ${extra.length < 4 ? `<select id="tr-addcity" data-search="Add a city" aria-label="Add another city">${opts("")}</select>` : ""}</div>
+        <div class="ofield"><span>Status</span><div class="pl-seg pl-seg-big" role="group" aria-label="Status">
+          <button type="button" data-st="idea" aria-pressed="${cur.baseStatus === "idea"}">Idea</button><button type="button" data-st="planned" aria-pressed="${cur.baseStatus !== "idea"}">Planned</button></div>
+          <span class="ohint">An idea doesn't hold any days. A planned trip reserves its dates.</span></div>
+        <div class="recap-dates" style="padding:0;background:none"><label>From<input type="date" id="tr-a" value="${esc(cur.start || "")}"></label><label>To<input type="date" id="tr-b" value="${esc(cur.end || "")}"></label></div>
+        <label class="pl-check"><input type="checkbox" id="tr-booked"${cur.bookedAt ? " checked" : ""}> I've booked my travel for this trip</label>
+        <p class="fhint" style="margin:0">This only records what you tell us. WanderQuest doesn't book anything or check bookings.</p>
+        <label class="ofield">Booking reference (optional, only you see it)<input type="text" id="tr-ref" maxlength="100" value="${esc(cur.ref || "")}" autocomplete="off"></label>
+        <label class="ofield">Note (optional, only you see it)<textarea id="tr-note" maxlength="500" rows="2">${esc(cur.note || "")}</textarea></label>
+        <p class="form-err" id="tr-err" role="alert"></p>
+        <button class="btn primary block" type="submit">${editing ? "Save" : "Add trip"}</button>
+        ${editing && !t.local && t.shared ? `<a class="btn line block" href="#/trip/${t.id}">Open the trip page</a>` : ""}
+        ${editing && !t.shared && user ? `<button class="btn line block" type="button" id="tr-friends">Invite friends to this trip</button>` : ""}
+        ${editing && t.mine ? `<button class="btn danger block" type="button" id="tr-del">Delete this trip</button>` : ""}
+      </form>`, body => {
+      let status = cur.baseStatus === "idea" ? "idea" : "planned";
+      const drawExtra = () => { $("#tr-extra", body).innerHTML = extra.map(id => `<button type="button" class="fchip" data-rmx="${id}" aria-label="Remove ${esc(CITIES[id].name)}">${CITIES[id].flag} ${esc(CITIES[id].name)} ✕</button>`).join(""); body.querySelectorAll("[data-rmx]").forEach(b => b.onclick = () => { extra = extra.filter(x => x !== b.dataset.rmx); drawExtra(); }); };
+      drawExtra();
+      const add = $("#tr-addcity", body); if (add) add.onchange = () => { const v = add.value; if (v && extra.length < 4 && !extra.includes(v) && v !== $("#tr-city", body).value) { extra.push(v); drawExtra(); } add.value = ""; };
+      body.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { status = b.dataset.st; body.querySelectorAll("[data-st]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
+      $("#tr-form", body).onsubmit = async e => {
+        e.preventDefault();
+        const city = $("#tr-city", body).value, a = $("#tr-a", body).value || null, z = $("#tr-b", body).value || a, err = $("#tr-err", body);
+        if (!city) { err.textContent = "Choose a city."; return; }
+        if (a && z && z < a) { err.textContent = "The end date is before the start."; return; }
+        if (status === "planned" && !a) { err.textContent = "A planned trip needs dates. Save it as an idea if you don't know them yet."; return; }
+        const booked = $("#tr-booked", body).checked;
+        const fields = { city, extra: extra.filter(x => x !== city), start: a, end: z, status, title: (editing && t.title && t.city === city ? t.title : `${CITIES[city].name}${a ? (PL.diffDays(a, z) <= 3 ? " weekend" : " trip") : " some time"}`).slice(0, 80) };
+        const priv = { note: $("#tr-note", body).value.trim().slice(0, 500), ref: $("#tr-ref", body).value.trim().slice(0, 100), booked };
+        const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+        try { if (editing) await tripUpdate(t, t.shared ? { status } : fields, priv); else await tripCreate(fields, priv); }
+        finally { btn.disabled = false; }
+        closeSheet(); afterPlannerChange(); toast(editing ? "Trip saved" : status === "idea" ? "Idea added" : "Trip added");
+      };
+      const fr = $("#tr-friends", body); if (fr) fr.onclick = () => { closeSheet(); go("#/trip/" + t.id); };
+      const del = $("#tr-del", body);
+      if (del) del.onclick = async () => { if (!confirm(`Delete ${t.title}?${t.shared ? " It goes for everyone on it." : ""} This can't be undone.`)) return; await tripDelete(t); closeSheet(); afterPlannerChange(); toast("Trip deleted"); };
+    });
+  }
+  // ----- Saving: signed out -> this phone (state.localTrips); signed in -> the trips table, through a small queue that
+  // survives being offline. Ids are made on the phone and creation uses a client key, so sending twice is harmless.
+  function localSetPriv(lt, priv) { lt.priv = { note: priv.note || "", booking_ref: priv.ref || "", booked_at: priv.booked ? (lt.priv && lt.priv.booked_at) || new Date().toISOString() : null, booking_source: priv.booked ? "self" : null }; }
+  async function tripCreate(f, priv, clientKey) {
+    const id = tripUuid();
+    if (!user) {
+      const lt = { id, clientKey: clientKey || "local:" + id, title: f.title, city: f.city, extra: f.extra || [], start: f.start, end: f.end, status: f.status, places: [], createdAt: Date.now() };
+      localSetPriv(lt, priv || {});
+      state.localTrips = [...(state.localTrips || []), lt]; save(); return id;
+    }
+    const row = { id, created_by: user.id, title: f.title, city: f.city, extra_cities: f.extra || [], start_date: f.start, end_date: f.end, status: f.status, places: [], client_key: clientKey || "app:" + id, trip_members: [{ user_id: user.id, added_by: user.id }] };
+    social.trips = [...(social.trips || []), row]; social.tripsLoaded = true;
+    const ops = [{ op: "create", id, args: { p_id: id, p_client_key: row.client_key, p_title: f.title, p_city: f.city, p_start: f.start, p_end: f.end, p_status: f.status, p_extra: f.extra || [] } }];
+    if (priv && (priv.note || priv.ref || priv.booked)) ops.push(privOp(id, priv));
+    await queueTripOps(ops); return id;
+  }
+  function privOp(id, priv) {
+    const old = (social.tripPriv || {})[id] || {};
+    const row = { trip_id: id, user_id: user.id, note: priv.note || null, booking_ref: priv.ref || null, booked_at: priv.booked ? old.booked_at || new Date().toISOString() : null, booking_source: priv.booked ? "self" : null, updated_at: new Date().toISOString() };
+    social.tripPriv = Object.assign({}, social.tripPriv, { [id]: row });
+    return { op: "private", id, row, empty: !row.note && !row.booking_ref && !row.booked_at };
+  }
+  async function tripUpdate(t, f, priv) {
+    if (t.local) {
+      const lt = (state.localTrips || []).find(x => x.id === t.id); if (!lt) return;
+      Object.assign(lt, f.title ? { title: f.title } : {}, f.city ? { city: f.city } : {}, f.extra ? { extra: f.extra } : {}, "start" in f ? { start: f.start, end: f.end } : {}, f.status ? { status: f.status } : {});
+      if (priv) localSetPriv(lt, priv);
+      state.localTrips = [...state.localTrips]; save(); return;
+    }
+    const fields = {};
+    if (f.title) fields.title = f.title; if (f.city) fields.city = f.city; if (f.extra) fields.extra_cities = f.extra;
+    if ("start" in f) { fields.start_date = f.start; fields.end_date = f.end; } if (f.status) fields.status = f.status;
+    const ops = [];
+    if (Object.keys(fields).length) {
+      fields.updated_at = new Date().toISOString();
+      const row = (social.trips || []).find(x => x.id === t.id); if (row) Object.assign(row, fields);
+      ops.push({ op: "update", id: t.id, fields });
+    }
+    if (priv) ops.push(privOp(t.id, priv));
+    await queueTripOps(ops);
+  }
+  async function tripDelete(t) {
+    if (t.local) { state.localTrips = (state.localTrips || []).filter(x => x.id !== t.id); save(); return; }
+    social.trips = (social.trips || []).filter(x => x.id !== t.id);
+    await queueTripOps([{ op: "delete", id: t.id }]);
+  }
+  async function queueTripOps(ops) {
+    writeLS(TRIP_OUTBOX, [...readLS(TRIP_OUTBOX, []), ...ops.map(o => Object.assign({ at: Date.now(), uid: user.id }, o))]);
+    saveTripCache();
+    await flushTripOutbox();
+  }
+  function saveTripCache() { if (user) writeLS(TRIP_CACHE, { uid: user.id, at: Date.now(), trips: social.trips || [], priv: social.tripPriv || {} }); }
+  const isNetErr = e => !navigator.onLine || /fetch|network|timeout|load failed/i.test(String((e && (e.message || e.details)) || e || ""));
+  let flushing = null;
+  function flushTripOutbox() {
+    if (flushing) return flushing;
+    flushing = (async () => {
+      if (!user || !sbc) return;
+      let q = readLS(TRIP_OUTBOX, []).filter(o => o.uid === user.id);
+      while (q.length) {
+        const o = q[0]; let res;
+        try {
+          if (o.op === "create") res = await sbc.rpc("create_trip", o.args);
+          else if (o.op === "update") res = await sbc.from("trips").update(o.fields).eq("id", o.id);
+          else if (o.op === "private") res = o.empty ? await sbc.from("trip_private").delete().eq("trip_id", o.id).eq("user_id", user.id) : await sbc.from("trip_private").upsert(o.row, { onConflict: "trip_id,user_id" });
+          else if (o.op === "delete") res = await sbc.from("trips").delete().eq("id", o.id);
+        } catch (e) { res = { error: e }; }
+        if (res && res.error) {
+          if (isNetErr(res.error)) break;                 // keep it; try again when back online
+          social.tripErrors = (social.tripErrors || 0) + 1; // refused by the database: drop it and say so
+          toast(/too many/i.test(res.error.message || "") ? "That's a lot of new trips for one day. Try again tomorrow." : "A trip change couldn't be saved.");
+        }
+        q.shift(); writeLS(TRIP_OUTBOX, q);
+      }
+      saveTripCache();
+    })().finally(() => { flushing = null; });
+    return flushing;
+  }
+  window.addEventListener("online", () => { if (user) flushTripOutbox().then(() => loadTrips()); });
+
+  // Signed-out trips move to the account after sign-in (same client keys, so nothing doubles). The weekend-plan ones
+  // are matched to shared trips first, by the same strict rule as the migration.
+  async function uploadLocalTrips() {
+    const list = (state.localTrips || []).slice(); if (!user || !list.length) return 0;
+    if (!social.tripsLoaded || social.tripsErr) await loadTrips();
+    if (social.tripsErr) return 0;
+    const shared = (social.trips || []).map(t => ({ id: t.id, city: t.city, extra: t.extra_cities || [], start: t.start_date, end: t.end_date, members: (t.trip_members || []).length }));
+    let moved = 0;
+    for (const lt of list) {
+      const plans = /^wp:/.test(lt.clientKey || "") ? PL.planMigration({ [lt.start]: { cityId: lt.city, note: (lt.priv || {}).note } }, shared, id => !!CITIES[id]) : null;
+      const pv = { note: (lt.priv || {}).note, ref: (lt.priv || {}).booking_ref, booked: !!(lt.priv || {}).booked_at };
+      if (plans && plans.linked.length) { if (pv.note || pv.ref || pv.booked) await queueTripOps([privOp(plans.linked[0].tripId, pv)]); }
+      else {
+        let res;
+        try { res = await sbc.rpc("create_trip", { p_id: lt.id, p_client_key: lt.clientKey || "local:" + lt.id, p_title: lt.title, p_city: lt.city, p_start: lt.start, p_end: lt.end, p_status: lt.status === "idea" ? "idea" : "planned", p_extra: lt.extra || [] }); }
+        catch (e) { res = { error: e }; }
+        if (res.error) { if (isNetErr(res.error)) break; continue; }
+        const tid = res.data && res.data.id || lt.id;
+        if (pv.note || pv.ref || pv.booked) await queueTripOps([privOp(tid, pv)]);
+      }
+      state.localTrips = (state.localTrips || []).filter(x => x.id !== lt.id); moved++;
+    }
+    save(); await loadTrips();
+    if (moved) toast(`${moved} ${moved === 1 ? "trip" : "trips"} moved to your account`);
+    return moved;
+  }
+
+  /* ----- Moving old weekend plans into trips (once; the old plans are kept for at least one release) ----- */
+  async function migrateWeekendPlans() {
+    const plans = state.weekendPlans || {};
+    const done = state.migrations && state.migrations.weekendPlans && state.migrations.weekendPlans.done;
+    if (done) return;
+    const keys = Object.keys(plans);
+    const record = report => { state.migrations = Object.assign({}, state.migrations, { weekendPlans: { done: true, at: new Date().toISOString(), seen: !keys.length, report } }); save(); };
+    if (!keys.length) { record({ total: 0 }); return; }
+    if (user && (!social.tripsLoaded || social.tripsErr)) { await loadTrips(); if (social.tripsErr) return; } // try again next time
+    const shared = user ? (social.trips || []).map(t => ({ id: t.id, city: t.city, extra: t.extra_cities || [], start: t.start_date, end: t.end_date, members: (t.trip_members || []).length })) : [];
+    const plan = PL.planMigration(plans, shared, id => !!CITIES[id]);
+    // Busy weekends -> busy dates in the schedule (same id each time, so never twice).
+    const blocks = ((state.schedule || {}).blocks || []).slice();
+    plan.busy.forEach(b => { if (!blocks.some(x => x.id === b.id)) blocks.push(b); });
+    if (plan.busy.length) setSchedule({ blocks });
+    let already = 0, created = 0;
+    const errorsBefore = social.tripErrors || 0;
+    const have = new Set(myTrips().map(t => t.clientKey).filter(Boolean));
+    for (const t of plan.trips) {
+      if (have.has(t.clientKey)) { already++; continue; }
+      await tripCreate({ title: `${CITIES[t.cityId].name} weekend`, city: t.cityId, extra: [], start: t.start, end: t.end, status: "planned" }, { note: t.note }, t.clientKey);
+      created++;
+    }
+    for (const l of plan.linked) { const p = (social.tripPriv || {})[l.tripId]; if (l.note && !(p && p.note)) await queueTripOps([privOp(l.tripId, { note: l.note, ref: p && p.booking_ref, booked: !!(p && p.booked_at) })]); }
+    if (user && readLS(TRIP_OUTBOX, []).some(o => o.uid === user.id)) return; // not all of it reached the server yet: retry later (keys stop doubles)
+    if ((social.tripErrors || 0) > errorsBefore) { await loadTrips(); return; } // the server refused some (e.g. an older database): keep the old plans, try again later
+    record({ where: user ? "account" : "phone", total: keys.length, created, already, linked: plan.linked.map(l => ({ sat: l.sat, cityId: l.cityId, tripId: l.tripId })), ambiguous: plan.ambiguous, busy: plan.busy.length, skipped: plan.skipped });
+  }
+  // After sign-in (and on each start while signed in): send queued changes, then move this phone's trips up, then the
+  // old weekend plans. Signed out: just the weekend plans, into this phone's trip list.
+  let plannerSyncing = null;
+  function plannerSync() {
+    if (plannerSyncing) return plannerSyncing;
+    plannerSyncing = (async () => {
+      try {
+        if (user) { await loadTrips(); await uploadLocalTrips(); }
+        await migrateWeekendPlans();
+      } catch (e) { /* offline: try again next time */ }
+      if (/^#\/(semester|travel)/.test(location.hash) || onPassport()) afterPlannerChange();
+    })().finally(() => { plannerSyncing = null; });
+    return plannerSyncing;
+  }
+  function migrationNoteHTML() {
+    const m = state.migrations && state.migrations.weekendPlans;
+    if (!m || m.seen || !m.report || !m.report.total) return "";
+    const r = m.report, needs = (r.ambiguous || []).length + (r.skipped || []).length;
+    return `<div class="pl-mig fcard" id="pl-mig" role="status"><p><b>Your weekend plans are now trips.</b> ${r.created + r.already} ${r.created + r.already === 1 ? "trip" : "trips"}${r.linked.length ? `, ${r.linked.length} matched to a trip with friends` : ""}${r.busy ? `, ${r.busy} busy ${r.busy === 1 ? "weekend" : "weekends"} added to your schedule` : ""}.${needs ? ` ${needs} ${needs === 1 ? "needs" : "need"} a look.` : ""}</p>
+      <div class="pl-btns"><button class="btn line" id="pl-mig-more">See what moved</button><button class="btn line" id="pl-mig-ok">Got it</button></div></div>`;
+  }
+  function openMigrationReport() {
+    const m = (state.migrations || {}).weekendPlans || {}, r = m.report || {}, nm = id => CITIES[id] ? CITIES[id].name : id;
+    const tripName = id => { const t = myTrips().find(x => x.id === id); return t ? t.title : "a trip with friends"; };
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">What moved</h2>
+      <p class="fhint">Moved on ${esc(m.at ? fmtDay(m.at.slice(0, 10), { day: "numeric", month: "long", year: "numeric" }) : "")}. Your old weekend plans are still kept as a backup.</p>
+      <ul class="pl-why">
+        <li>${r.created || 0} new ${r.created === 1 ? "trip" : "trips"} from your weekend plans${r.already ? `, ${r.already} already there` : ""}</li>
+        ${(r.linked || []).map(l => `<li>${esc(fmtDay(l.sat))}: ${esc(nm(l.cityId))} matched to ${esc(tripName(l.tripId))} (your note was added to it, only you see it)</li>`).join("")}
+        ${r.busy ? `<li>${r.busy} busy ${r.busy === 1 ? "weekend" : "weekends"} added to your schedule as busy dates</li>` : ""}
+        ${(r.ambiguous || []).map(a => `<li><b>Check:</b> ${esc(fmtDay(a.sat))}, ${esc(nm(a.cityId))}: kept as your own trip because there's ${esc(a.why)}. Delete it if it's the same trip.</li>`).join("")}
+        ${(r.skipped || []).map(s => `<li><b>Not moved:</b> ${esc(s.sat)}${s.cityId ? ` (${esc(nm(s.cityId))})` : ""}: ${esc(s.why)}. It's still in your backup.</li>`).join("")}
+      </ul>`);
   }
 
   /* ---------- Trips with friends (supabase/social2.sql) ---------- */
   async function loadTrips() {
     if (!user || !sbc) return [];
+    await flushTripOutbox(); // send changes made offline first, so the fresh copy includes them
     const { data, error } = await sbc.from("trips").select("*, trip_members(user_id, added_by)").order("start_date", { ascending: true, nullsFirst: false });
-    if (error) { social.tripsErr = true; social.tripsLoaded = true; return social.trips || []; }
+    if (error) {
+      social.tripsErr = true; social.tripsLoaded = true;
+      if (!social.trips) { const c = readLS(TRIP_CACHE, null); if (c && c.uid === user.id) { social.trips = c.trips; social.tripPriv = c.priv; } } // offline: last copy
+      return social.trips || [];
+    }
+    const pr = await sbc.from("trip_private").select("*");
     social.trips = data || []; social.tripsLoaded = true; social.tripsErr = false;
+    if (!pr.error) social.tripPriv = Object.fromEntries((pr.data || []).map(r => [r.trip_id, r]));
+    saveTripCache();
     const known = new Set([user.id, ...social.friends.map(f => f.id)]);
     const others = [...new Set(social.trips.flatMap(t => (t.trip_members || []).map(m => m.user_id)).filter(id => !known.has(id)))];
     if (others.length) { const r = await sbc.from("profiles").select("user_id,username,display_name,color").in("user_id", others); (r.data || []).forEach(p => { social.mates = Object.assign({}, social.mates, { [p.user_id]: p }); }); }
@@ -3726,17 +4229,13 @@
     social.friends.forEach(f => { const w = (social.shared[f.id] || {}).wishlist; (w && Array.isArray(w.cities) ? w.cities : []).forEach(cid => { if (mine.has(cid) && CITIES[cid]) (out[cid] = out[cid] || []).push(f); }); });
     return Object.entries(out).map(([cid, fs]) => ({ c: CITIES[cid], fs }));
   }
+  // Trips tab (signed in): planning with friends. The trips themselves are in the one list above (tripListHTML).
   function tripsSectionHTML() {
-    const trips = (social.trips || []).filter(t => !t.end_date || t.end_date >= isoD(new Date())).slice(0, 12);
     const overlap = wishOverlap();
     return `
       <section class="fcard">
-        <div class="fh2-row"><h2 class="fh2">Trips with friends</h2><button class="btn primary" id="tr-new">${ICON.plus} Plan a trip</button></div>
-        ${trips.length ? `<div class="flist">${trips.map(t => { const c = CITIES[t.city]; const n = (t.trip_members || []).length; return `
-          <a class="frow is-link" href="#/trip/${t.id}"><span class="trip-th" style="--acc:${c ? c.accent : "#172033"}">${c ? `<img src="${esc(cityPhoto(c))}" alt="">` : ""}</span>
-            <span class="frow-t"><b>${esc(t.title)}</b><small>${t.start_date ? esc(tripDatesText(t)) : "No dates yet"} · ${n} ${n === 1 ? "person" : "people"}</small></span>
-            <svg class="frow-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`; }).join("")}</div>`
-        : `<p class="fnone">Pick a city and dates, add friends, and plan the places together.</p>`}
+        <div class="fh2-row"><h2 class="fh2">Plan with friends</h2><button class="btn primary" id="tr-new">${ICON.plus} Trip with friends</button></div>
+        <p class="fnone">Pick a city and dates, add friends, and plan the places together. Trips with friends show in Your trips too.</p>
         ${overlap.length ? `<p class="set-h">You both want to go</p><div class="flist">${overlap.slice(0, 6).map(({ c, fs }) => `
           <button class="frow is-link" data-overlap="${c.id}"><span class="trip-th" style="--acc:${c.accent}"><img src="${esc(cityPhoto(c))}" alt=""></span>
             <span class="frow-t"><b>${c.flag} ${esc(c.name)}</b><small>You and ${fs.map(f => esc(f.p.display_name.split(" ")[0])).join(", ")} have it on your lists. Plan it?</small></span></button>`).join("")}</div>` : ""}
@@ -3765,13 +4264,10 @@
         if (!city) { err.textContent = "Choose a city."; return; }
         if (a && b && a > b) { err.textContent = "The end date is before the start."; return; }
         const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true; err.textContent = "";
-        const id = crypto.randomUUID ? crypto.randomUUID() : null;
-        const row = { created_by: user.id, title: `${CITIES[city].name}${a ? " weekend" : " trip"}`.slice(0, 80), city, start_date: a, end_date: b || a };
-        if (id) row.id = id;
-        const { data: t, error } = await sbc.from("trips").insert(row).select().single();
-        if (error || !t) { btn.disabled = false; err.textContent = netMsg; return; }
-        const { error: e2 } = await sbc.from("trip_members").insert({ trip_id: t.id, user_id: user.id, added_by: user.id });
-        if (e2) { btn.disabled = false; err.textContent = netMsg; return; }
+        // One step on the server (trip + you as its first member), safe to retry: the same id is the same trip.
+        const id = body.dataset.tripId || (body.dataset.tripId = tripUuid());
+        const { data: t, error } = await sbc.rpc("create_trip", { p_id: id, p_client_key: "app:" + id, p_title: `${CITIES[city].name}${a ? " weekend" : " trip"}`.slice(0, 80), p_city: city, p_start: a, p_end: b || a, p_status: a ? "planned" : "idea", p_extra: [] });
+        if (error || !t) { btn.disabled = false; err.textContent = /too many/i.test((error && error.message) || "") ? "That's a lot of new trips for one day. Try again tomorrow." : netMsg; return; }
         const invite = [...body.querySelectorAll('[data-tcf][aria-pressed="true"]')].map(x => x.dataset.tcf);
         for (const fid of invite) await sbc.from("trip_members").insert({ trip_id: t.id, user_id: fid, added_by: user.id });
         await loadTrips();
@@ -3791,6 +4287,9 @@
     if (!t) { main.innerHTML = `<div class="v2 fpage"><header class="fhead"><a class="fback" href="#/friends">${ICON.back} Friends</a><h1>Trip not found</h1><p>It may have been deleted, or you're no longer on it.</p></header></div>`; return; }
     const c = CITIES[t.city] || CITIES.paris, me = user.id, mine = t.created_by === me;
     const members = (t.trip_members || []).map(m => m.user_id);
+    const nt = normTrip(t, (social.tripPriv || {})[t.id]), solo = members.length <= 1;
+    if (solo) setTab("travel");
+    const backTo = solo ? "#/semester" : "#/friends", backWord = solo ? "your semester planner" : "Friends";
     const places = (Array.isArray(t.places) ? t.places : []).filter(pid => SPOTS[pid] && SPOTS[pid].cityId === c.id);
     const addable = social.friends.filter(f => !members.includes(f.id));
     document.title = `${t.title} · WanderQuest`;
@@ -3798,12 +4297,19 @@
       <div class="v2" style="--acc:${c.accent}">
         <header class="hero hero-city">
           <img class="hero-img" src="${esc(bigPhoto(cityPhoto(c)))}" alt="">
-          <a class="hero-back" href="#/friends" aria-label="Back to Friends">${ICON.back}</a>
-          <div class="hero-text"><p class="hero-kicker">Trip with friends · ${esc(c.country)}</p><h1>${esc(t.title)}</h1>
-            <p class="hero-sub">${t.start_date ? esc(tripDatesText(t)) : "No dates yet"}</p></div>
+          <a class="hero-back" href="${backTo}" aria-label="Back to ${backWord}">${ICON.back}</a>
+          <div class="hero-text"><p class="hero-kicker">${solo ? "Your trip" : "Trip with friends"} · ${esc(c.country)}</p><h1>${esc(t.title)}</h1>
+            <p class="hero-sub">${t.start_date ? esc(tripDatesText(t)) : "No dates yet"}${nt.extra.length ? ` · then ${esc(nt.extra.map(x => CITIES[x] ? CITIES[x].name : x).join(", "))}` : ""}</p></div>
         </header>
         <div class="fgrid">
           <div class="fcol">
+            <section class="fcard">
+              <h2 class="fh2">Status</h2>
+              <p class="pl-status">${nt.status === "booked" ? `<span class="pl-pill pl-pill-booked">Booked · you marked this</span>` : nt.status === "idea" ? `<span class="pl-pill">Idea</span> Doesn't hold any days yet.` : `<span class="pl-pill pl-pill-planned">Planned</span>`}</p>
+              ${nt.ref || nt.note ? `<p class="fhint">${nt.ref ? `Your booking reference: ${esc(nt.ref)}. ` : ""}${nt.note ? `Your note: ${esc(nt.note)}` : ""}</p>` : ""}
+              <p class="fhint">${solo ? "" : "Idea or planned is the same for everyone on the trip. "}Booked, your reference and your note are only yours. WanderQuest doesn't book or check bookings.</p>
+              <button class="btn line block" id="tp-status">Change status or booking</button>
+            </section>
             <section class="fcard">
               <h2 class="fh2">Dates</h2>
               <form class="recap-dates" id="tp-dates" style="padding:0;background:none"><label>From<input type="date" id="tp-a" value="${esc(t.start_date || "")}"></label><label>To<input type="date" id="tp-b" value="${esc(t.end_date || "")}"></label><button class="btn primary" type="submit">Save</button></form>
@@ -3830,6 +4336,7 @@
         <div class="fprof-acts">${mine ? `<button class="btn danger" id="tp-del">Delete this trip</button>` : `<button class="btn line" id="tp-leave">Leave this trip</button>`}</div>
       </div>`;
     const reload = () => viewTrip(id);
+    $("#tp-status").onclick = () => openTripEditor(nt);
     $("#tp-dates").onsubmit = async e => {
       e.preventDefault();
       const a = $("#tp-a").value || null, b = $("#tp-b").value || null;
@@ -3866,7 +4373,7 @@
       if (!confirm(`Delete ${t.title} for everyone on it? This can't be undone.`)) return;
       const { error } = await sbc.from("trips").delete().eq("id", id);
       if (error) { toast(netMsg); return; }
-      await loadTrips(); go("#/friends"); toast("Trip deleted");
+      await loadTrips(); go(backTo); toast("Trip deleted");
     };
     const leave = $("#tp-leave");
     if (leave) leave.onclick = async () => {
@@ -4138,7 +4645,7 @@
         : `
           <button class="set-row" id="s-make"><b>Create an account</b><small>Keep your journal safe and use it on another phone</small></button>
           <a class="set-row" href="#/login"><b>Log in</b></a>`}
-        <button class="set-row" id="s-credits"><b>Photo credits</b><small>Who took the place photos</small></button>
+        <button class="set-row" id="s-credits"><b>Photo and data credits</b><small>Who took the place photos, where holidays come from</small></button>
         <button class="set-row" id="s-export"><b>Save a backup file</b><small>Your journal, photos and videos in one file</small></button>
         <label class="set-row"><b>Restore from a backup file</b><input type="file" accept="application/json,.json" id="s-import" class="visually-hidden"></label>
       </div>`, body => {
@@ -4169,8 +4676,10 @@
   let lastFocus = null;
   let onSheetClose = null;
 
+  let sheetGen = 0; // a sheet opened right after another closed must not be hidden by the old one's close timer
   function openSheet(html, after) {
-    lastFocus = document.activeElement;
+    sheetGen++;
+    if (!sheet.classList.contains("open") || sheet.hidden) lastFocus = document.activeElement;
     sheetBody.innerHTML = html;
     sheet.hidden = false; backdrop.hidden = false; document.body.classList.add("sheet-open");
     requestAnimationFrame(() => { sheet.classList.add("open"); backdrop.classList.add("open"); });
@@ -4182,7 +4691,8 @@
   function closeSheet() {
     if (sheet.hidden) return;
     sheet.classList.remove("open"); backdrop.classList.remove("open"); document.body.classList.remove("sheet-open");
-    setTimeout(() => { sheet.hidden = true; backdrop.hidden = true; sheetBody.innerHTML = ""; }, 280);
+    const gen = sheetGen;
+    setTimeout(() => { if (gen !== sheetGen) return; sheet.hidden = true; backdrop.hidden = true; sheetBody.innerHTML = ""; }, 280);
     if (onSheetClose) { const f = onSheetClose; onSheetClose = null; f(); }
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
@@ -5164,7 +5674,7 @@
     allStamps().forEach(v => v.ts && ts.push(v.ts));
     const p = state.profile || {};
     if (p.mode === "travel" && p.tripFrom) ts.push(new Date(p.tripFrom + "T00:00").getTime());
-    if (state.term && state.term.start) ts.push(new Date(state.term.start + "T00:00").getTime());
+    const tr = termRange(); if (tr) ts.push(new Date(tr.start + "T00:00").getTime());
     return ts.length ? Math.min(...ts) : (p.createdAt > 1 ? p.createdAt : Date.now());
   }
   function recapRange(key) {
@@ -5520,7 +6030,8 @@
     else if (page === "friends") viewFriends(arg, h.split("/")[3]);
     else if (page === "friend") viewFriend(arg);
     else if (page === "trip") viewTrip(arg);
-    else if (page === "weekends") viewWeekends();
+    else if (page === "weekends") return location.replace("#/semester"); // the weekends page grew into the planner
+    else if (page.split(/[?#]/)[0] === "semester") { viewSemester(); semesterDeepLink(h); }
     else viewJournal();
     if (changed) {
       const y = goingBack ? scrollMem[h] : null;
@@ -5581,6 +6092,7 @@
   startCloud().then(() => {
     // Logged in but setup not finished: fill in the name from the account.
     if (user && !state.profile && /^#\/welcome/.test(location.hash) && onbStep === 0) { draft = null; rerender(); }
+    if (!user && state.profile) plannerSync(); // signed out: old weekend plans -> this phone's trip list (once)
   });
 
   if ("serviceWorker" in navigator && window.isSecureContext) {

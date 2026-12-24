@@ -10,9 +10,10 @@ do $$ begin if not exists (select from pg_roles where rolname='authenticator') t
 grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to service_role;
 SQL
-cp /home/claude/wanderquest/supabase/setup.sql /home/claude/wanderquest/supabase/social.sql /home/claude/wanderquest/supabase/social2.sql /home/claude/wanderquest/supabase/push.sql /tmp/e2e/
+cp /home/claude/wanderquest/supabase/setup.sql /home/claude/wanderquest/supabase/social.sql /home/claude/wanderquest/supabase/social2.sql /home/claude/wanderquest/supabase/push.sql /home/claude/wanderquest/supabase/planner.sql /tmp/e2e/
 $P -d wqe -f /tmp/e2e/setup.sql 2>&1 | grep -v NOTICE || true
 $P -d wqe -f /tmp/e2e/social.sql 2>&1 | grep -v NOTICE || true
 $P -d wqe -f /tmp/e2e/social2.sql 2>&1 | grep -v NOTICE || true
 $P -d wqe -f /tmp/e2e/push.sql 2>&1 | grep -v NOTICE || true
+$P -d wqe -f /tmp/e2e/planner.sql 2>&1 | grep -v NOTICE || true
 echo db-ok
