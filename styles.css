@@ -2386,3 +2386,8 @@ button.frow { width: 100%; background: none; border-left: 0; border-right: 0; bo
 .fco-city img { flex: none; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--mist); }
 .fco-city span { display: flex; flex-direction: column; }
 .fco-city small { color: var(--slate); font-size: var(--step--1); }
+
+/* Getting around: how to pay (Dec 24 2026) */
+.tr-pay { margin: 0 0 16px; font-size: 1.1rem; line-height: 1.45; }
+.tr-h { margin: 22px 0 10px; font-size: 1.15rem; }
+.gk-transit b { line-height: 1.2; }

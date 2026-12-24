@@ -3254,23 +3254,100 @@
     prague: { card: "Lítačka student pass", who: "Full-time students aged 18 to 26", what: "Discounted monthly, 3-month and yearly passes for Prague.", price: "", how: "Register in PID Lítačka. Prove you're a student with a Czech-issued ISIC or your university's signed confirmation of studies.", link: "https://pid.cz/en/discounts/", site: "PID" },
     vienna: { card: "Jahreskarte Jugend (annual youth pass)", who: "Anyone under 26", what: "A year of unlimited travel in Vienna. It replaced the old semester ticket in February 2026.", price: "€294 a year as a digital pass (one payment)", how: "Buy the digital pass in the WienMobil ticket shop, or a card at a Wiener Linien ticket office with a photo and ID.", link: "https://www.wienerlinien.at/web/wl-en/tickets-for-students", site: "Wiener Linien" }
   };
+  // How you pay for a ride, one line per city (owner, Dec 24 2026: "only what's totally necessary").
+  // how: tap = tap a contactless bank card or phone everywhere; some = only on some lines;
+  // ticket = buy a ticket or card first; free = no ticket needed. Checked Dec 2026 against
+  // official or operator pages; cities we couldn't confirm get no card (nothing fake).
+  const PAY = {
+    london: { how: "tap", text: "Tap the same card or phone in and out on the Tube, buses and trains. Daily fares are capped.", link: "https://tfl.gov.uk/fares/how-to-pay-and-where-to-buy-tickets-and-oyster", site: "TfL" },
+    edinburgh: { how: "tap", text: "Tap once on Lothian buses; on trams tap on and off.", link: "https://www.lothianbuses.com", site: "Lothian" },
+    manchester: { how: "tap", text: "Tap once on Bee Network buses; on trams tap on and off.", link: "https://tfgm.com", site: "TfGM" },
+    liverpool: { how: "tap", text: "Tap on all buses and on Merseyrail trains.", link: "https://www.merseytravel.gov.uk", site: "Merseytravel" },
+    oxford: { how: "tap", text: "Tap on and off on Oxford Bus buses.", link: "https://www.oxfordbus.co.uk", site: "Oxford Bus" },
+    rome: { how: "tap", text: "Tap at the metro gates and on buses and trams.", link: "https://www.atac.roma.it", site: "ATAC" },
+    milan: { how: "tap", text: "Tap in and out on the metro, and once on trams and buses.", link: "https://www.atm.it/en", site: "ATM" },
+    florence: { how: "tap", text: "Tap on board buses and trams.", link: "https://www.at-bus.it/en", site: "Autolinee Toscane" },
+    venice: { how: "tap", text: "Tap at the readers for water buses, buses and trams.", link: "https://actv.avmspa.it/en", site: "ACTV" },
+    bologna: { how: "tap", text: "Tap on the readers on buses.", link: "https://www.tper.it/en", site: "Tper" },
+    madrid: { how: "tap", text: "Tap at every metro station (single tickets) and on EMT buses.", link: "https://www.metromadrid.es/en", site: "Metro de Madrid" },
+    lisbon: { how: "tap", text: "Tap at the metro gates across the network.", link: "https://www.metrolisboa.pt/en", site: "Metro Lisboa" },
+    amsterdam: { how: "tap", text: "Check in and out with the same bank card or phone (OVpay) on trams, metro, buses and trains.", link: "https://www.ovpay.nl/en", site: "OVpay" },
+    rotterdam: { how: "tap", text: "Check in and out with the same bank card or phone (OVpay) on trams, metro, buses and trains.", link: "https://www.ovpay.nl/en", site: "OVpay" },
+    brussels: { how: "tap", text: "Tap on the metro, trams and buses.", link: "https://www.stib-mivb.be/index.htm?l=en", site: "STIB" },
+    stockholm: { how: "tap", text: "Tap at the gates and on buses (single tickets).", link: "https://sl.se/en", site: "SL" },
+    helsinki: { how: "tap", text: "Tap on every mode for an adult single ticket.", link: "https://www.hsl.fi/en", site: "HSL" },
+    lyon: { how: "tap", text: "Tap on all lines in zones 1 and 2.", link: "https://www.tcl.fr/en", site: "TCL" },
+    marseille: { how: "tap", text: "Tap on buses, metro, trams and ferries.", link: "https://www.rtm.fr", site: "RTM" },
+    athens: { how: "tap", text: "Tap on metro, buses, trams and trolleys.", link: "https://www.oasa.gr/en", site: "OASA" },
+    sofia: { how: "tap", text: "Tap on the metro and all buses, trams and trolleys.", link: "https://www.sofiatraffic.bg/en", site: "Sofia Traffic" },
+    prague: { how: "tap", text: "Buy a single ticket with your card at the orange readers on trams and buses or at metro stands.", link: "https://pid.cz/en", site: "PID" },
+    tallinn: { how: "tap", text: "Tap on any reader on buses and trams; each tap is a 1-hour ticket.", link: "https://www.visittallinn.ee/eng/visitor/plan/transport/public-transport", site: "Visit Tallinn" },
+    vilnius: { how: "tap", text: "Tap on the reader on board for a 60-minute ticket.", link: "https://judu.lt/en/contactless-payment-on-public-transport/", site: "JUDU" },
+    bucharest: { how: "tap", text: "Tap at metro gates and on the readers in buses and trams.", link: "https://stbsa.ro/eng/card_contactless_eng", site: "STB" },
+    reykjavik: { how: "tap", text: "Tap when you get on the bus; the ticket lasts 75 minutes. No cash.", link: "https://straeto.is/en/user-information/ticketing-information", site: "Strætó" },
+    valletta: { how: "tap", text: "Tap on the bus when you get on. A tallinja card is cheaper.", link: "https://www.publictransport.com.mt/fares-and-tickets/", site: "Malta Public Transport" },
+    paris: { how: "some", text: "Cards work only on buses. For the metro and RER use a Navigo Easy card or the Île-de-France Mobilités app; paper tickets are gone.", link: "https://www.iledefrance-mobilites.fr/en", site: "Île-de-France Mobilités" },
+    barcelona: { how: "some", text: "Tap on TMB buses and at some metro entrances. Otherwise use a T-mobilitat card or the app.", link: "https://www.tmb.cat/en", site: "TMB" },
+    porto: { how: "some", text: "You need an Andante card; tapping works only on metro line E (airport) and bus 500.", link: "https://www.metrodoporto.pt/en", site: "Metro do Porto" },
+    naples: { how: "some", text: "Tap on Metro Line 1 and the funiculars, not on buses.", link: "https://www.anm.it", site: "ANM" },
+    budapest: { how: "some", text: "Tap at metro entrances. Buses and trams need a ticket first, or the BudapestGO app.", link: "https://bkk.hu/en", site: "BKK" },
+    vienna: { how: "some", text: "Tapping is a trial at 9 stations. Elsewhere buy in the WienMobil app or at a machine.", link: "https://www.wienerlinien.at/en", site: "Wiener Linien" },
+    seville: { how: "some", text: "Tap on the metro; Tussam buses take cards on board.", link: "https://www.tussam.es", site: "Tussam" },
+    valencia: { how: "some", text: "EMT buses take your card once you've registered it on the EMT site. The metro needs a ticket.", link: "https://www.emtvalencia.es", site: "EMT" },
+    salamanca: { how: "tap", text: "City buses take bank cards on board.", link: "https://salamancadetransportes.com", site: "Salamanca de Transportes" },
+    bratislava: { how: "some", text: "Buy at the reader with your card on vehicles with the newest readers; otherwise get a ticket first.", link: "https://dpb.sk/en", site: "DPB" },
+    krakow: { how: "some", text: "Machines on board take contactless cards: pick the ticket on screen, then tap.", link: "https://ztp.krakow.pl", site: "ZTP" },
+    ljubljana: { how: "some", text: "Buses take bank cards, but only an Urbana card gives free transfers.", link: "https://www.lpp.si/en", site: "LPP" },
+    istanbul: { how: "some", text: "Many gates take bank cards, but an Istanbulkart is the norm and cheaper.", link: "https://www.istanbulkart.istanbul", site: "Istanbulkart" },
+    chisinau: { how: "some", text: "Card readers are on a few trolleybus and bus routes only; elsewhere pay the conductor.", link: "https://www.maib.md/en/transport-public", site: "maib" },
+    berlin: { how: "ticket", text: "Buy a ticket first at a machine or in the BVG app. Bus drivers sell tickets, card only.", link: "https://www.bvg.de/en", site: "BVG" },
+    munich: { how: "ticket", text: "Buy before you get on, at a machine (cards OK) or in the MVG app.", link: "https://www.mvg.de/en", site: "MVG" },
+    hamburg: { how: "ticket", text: "Buy at a machine or in the hvv app before you ride. No cash on buses.", link: "https://www.hvv.de/en", site: "hvv" },
+    cologne: { how: "ticket", text: "Buy at a machine or in the KVB app.", link: "https://www.kvb.koeln/en", site: "KVB" },
+    frankfurt: { how: "ticket", text: "Buy at a machine or in the RMV app; buses also sell tickets.", link: "https://www.rmv.de/c/en", site: "RMV" },
+    oslo: { how: "ticket", text: "Buy in the Ruter app or on a travel card before you get on. Trams and metro don't sell tickets.", link: "https://ruter.no/en", site: "Ruter" },
+    bergen: { how: "ticket", text: "Buy in the Skyss app or at light rail machines before you ride. Buses also sell tickets for a bank card.", link: "https://www.skyss.no/en/tickets-and-prices/buying-tickets/on-board/", site: "Skyss" },
+    copenhagen: { how: "ticket", text: "Have a ticket before you ride: the Rejsekort or DSB app, or a machine at the station.", link: "https://www.visitcopenhagen.com/copenhagen/planning/how-get-around/public-transport-copenhagen", site: "Visit Copenhagen" },
+    dublin: { how: "ticket", text: "Get a TFI Leap Card. Bank-card tapping isn't planned until 2028.", link: "https://about.leapcard.ie", site: "TFI Leap Card" },
+    nice: { how: "ticket", text: "Use a rechargeable Lignes d'Azur card or the app.", link: "https://www.lignesdazur.com", site: "Lignes d'Azur" },
+    bordeaux: { how: "ticket", text: "Use a TBM card or ticket, or the app.", link: "https://www.infotbm.com/en", site: "TBM" },
+    zagreb: { how: "ticket", text: "Buy a ticket at a kiosk, from the driver or in the app. Tapping is planned for 2027.", link: "https://www.zet.hr/en", site: "ZET" },
+    warsaw: { how: "ticket", text: "Buy at a machine (cards OK) or in an app.", link: "https://www.wtp.waw.pl/en", site: "ZTM" },
+    riga: { how: "ticket", text: "Buy an e-ticket at a machine or kiosk, or a code ticket in the app. Drivers don't sell tickets.", link: "https://www.rigassatiksme.lv/en", site: "Rīgas satiksme" },
+    zurich: { how: "ticket", text: "Buy before you get on, at the machine at the stop (cards OK) or in the ZVV app.", link: "https://www.zvv.ch/en/travelcards-and-tickets/sales-and-support/ticket-machines.html", site: "ZVV" },
+    bern: { how: "ticket", text: "Buy before you get on, at the machine at the stop or in the SBB Mobile app.", link: "https://www.sbb.ch/en", site: "SBB" },
+    geneva: { how: "ticket", text: "Buy before you get on, at the machine at the stop or in the SBB Mobile app.", link: "https://www.sbb.ch/en", site: "SBB" },
+    sarajevo: { how: "ticket", text: "Buy a ticket at a kiosk (cheaper) or from the driver, and stamp it on board.", link: "https://www.visitsarajevo.ba/moving-around-town/", site: "Visit Sarajevo" },
+    casablanca: { how: "ticket", text: "Buy a tram ticket at the station machine (cards OK), then pass the gate.", link: "https://www.casatramway.ma", site: "Casatramway" },
+    cairo: { how: "ticket", text: "Buy a metro ticket at the counter; lines 1 and 2 take Visa cards.", link: "https://cairo.gov.eg/en/governorate-services/transportation-services/metro/metro-tickets/", site: "Cairo Governorate" },
+    belgrade: { how: "free", text: "Buses, trams and trolleys are free for everyone since January 2025.", link: "https://www.tob.rs", site: "TOB" },
+    luxembourg: { how: "free", text: "Buses, trams and trains are free nationwide (second class).", link: "https://www.mobiliteit.lu/en/tickets-page/fares/", site: "mobiliteit.lu" },
+  };
+  const PAY_HEAD = { tap: "Tap your bank card or phone", some: "Tap on some lines", ticket: "Buy a ticket first", free: "Free to ride" };
   function transitCardHTML(c) {
-    const t = TRANSIT[c.id]; if (!t) return "";
-    return `<button class="gk gk-transit" data-transit="${c.id}"><small>Getting around</small><b>${esc(t.card)}</b><span>${esc(t.who)} ›</span></button>`;
+    const p = PAY[c.id], t = TRANSIT[c.id]; if (!p && !t) return "";
+    const big = p ? PAY_HEAD[p.how] : t.card;
+    const small = p ? (t ? `Student pass: ${t.card}` : "How to pay for a ride") : t.who;
+    return `<button class="gk gk-transit${p ? " pay-" + p.how : ""}" data-transit="${c.id}"><small>Getting around</small><b>${esc(big)}</b><span>${esc(small)} ›</span></button>`;
   }
   function openTransit(id) {
-    const t = TRANSIT[id], c = CITIES[id]; if (!t) return;
-    openSheet(`<div class="tr-sheet" style="--acc:${c.accent}">
-      <p class="sheet-sub">Getting around ${esc(c.name)}</p>
-      <h2 id="sheet-title" tabindex="-1">${esc(t.card)}</h2>
+    const p = PAY[id], t = TRANSIT[id], c = CITIES[id]; if (!c || (!p && !t)) return;
+    const pass = t ? `
+      ${p ? `<h3 class="tr-h">Student pass: ${esc(t.card)}</h3>` : `<h2 id="sheet-title" tabindex="-1">${esc(t.card)}</h2>`}
       <dl class="tr-dl">
         <div><dt>Who can get it</dt><dd>${esc(t.who)}</dd></div>
         <div><dt>What it covers</dt><dd>${esc(t.what)}</dd></div>
         ${t.price ? `<div><dt>Price</dt><dd>${esc(t.price)}</dd></div>` : ""}
         <div><dt>How to get it</dt><dd>${esc(t.how)}</dd></div>
       </dl>
-      <a class="btn primary block" href="${esc(t.link)}" target="_blank" rel="noopener">Official page: ${esc(t.site)}</a>
-      <p class="fineprint" style="padding:10px 0 0">Checked in December 2026. Prices and rules change, so check the official page before you buy.</p>
+      <a class="btn ${p ? "" : "primary "}block" href="${esc(t.link)}" target="_blank" rel="noopener">${p ? "Student pass page" : "Official page"}: ${esc(t.site)}</a>` : "";
+    openSheet(`<div class="tr-sheet" style="--acc:${c.accent}">
+      <p class="sheet-sub">Getting around ${esc(c.name)}</p>
+      ${p ? `<h2 id="sheet-title" tabindex="-1">${esc(PAY_HEAD[p.how])}</h2>
+      <p class="tr-pay">${esc(p.text)}</p>
+      <a class="btn primary block" href="${esc(p.link)}" target="_blank" rel="noopener">Official page: ${esc(p.site)}</a>` : ""}
+      ${pass}
+      <p class="fineprint" style="padding:10px 0 0">Checked in December 2026. Rules change, so check the official page before you ride.</p>
     </div>`);
   }
 

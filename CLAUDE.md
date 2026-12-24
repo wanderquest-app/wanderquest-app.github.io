@@ -280,6 +280,13 @@ photo "rails" that scroll across the screen.
   - **Visited nudge** (`maybeNudge()`): while the app is open, within 150 m of an unvisited place, once per place per
     day ("You're near X" → Visited). Rechecks every 3 min only if location is already allowed.
   - **Your spots** on My city (`state.mySpots`, `openMySpot()`): name, kind, note, optional saved location.
+  - **How to pay for a ride** (Dec 24 2026, roadmap item 4; owner: "only what's totally necessary, no information overload";
+    the school covers the rest): `PAY` in app.js, one line per city (63 cities) saying whether you can tap a contactless bank
+    card / phone (`tap`), only on some lines (`some`), must buy a ticket or card first (`ticket`), or ride free (`free`), with an
+    official link. It is the Good to know "Getting around" card (`transitCardHTML()`); its sheet (`openTransit()`) shows the
+    pay answer first, then the student pass from `TRANSIT` if the city has one. Cities we couldn't confirm get no card
+    (Granada, Tirana, Mostar, Nicosia, Luxor, Podgorica, Kotor, Rabat, Marrakech, Fes, Skopje, Ohrid, Monaco, Ankara,
+    Pristina, Novi Sad, Tunis). Youth railcards were left out on purpose. Re-check yearly; test `tools/e2e/test_pay.py`.
   - **Transit cards** (`TRANSIT` in app.js): Barcelona, Madrid, Paris, London, Rome, Berlin, Lisbon, Milan, Prague,
     Vienna, researched Dec 2026 from official pages (each links to it; prices dated). Re-check yearly.
   - **Friends in your city** on My city (friends who share their home city).
@@ -472,6 +479,6 @@ http://localhost:8000. Location checks need HTTPS or localhost.
   checked against an official source) and to its country's `cities` list. A new country also needs an
   outline in `countries.geo.json` and a `REGIONS` entry. Run the check.
 - **Roadmap (owner, Dec 24 2026), in order:** (1) photo-first journal — done; (2) make the semester the centre — first step done
-  (the semester card); (3) install to the phone + alerts — done; (4) more student know-how from real sources.
+  (the semester card); (3) install to the phone + alerts — done; (4) more student know-how from real sources — first step done (how to pay for a ride).
 - The Stride running-club CRM is a separate project still in Antigravity's folder
   (`~/.gemini/antigravity/scratch/stride-running-crm`); it will be moved over later.
