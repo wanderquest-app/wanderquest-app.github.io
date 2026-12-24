@@ -16,7 +16,7 @@
   // memories: [{ id, ts, title, place, cityId, spotId, caption, photoId, verified }]
   // savedAt: when this copy last changed, used to decide which copy is newer when syncing.
   // stamps: { cityId: { ts, how: "arrived" } } – a city's stamp unlocks when the phone's location shows you've arrived.
-  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, dayNotes: {}, journalView: "days", savedAt: 0 });
+  const emptyState = () => ({ plan: [], visits: {}, memories: [], travelFrom: "", profile: null, wishCities: [], visitedCountries: [], visitedCities: [], tickedAt: {}, stamps: {}, todo: {}, sharing: {}, friendPhotos: [], blockedNames: {}, recapHidden: [], mySpots: [], term: null, weekendPlans: {}, recapSeen: "", dayPlan: null, dayNotes: {}, savedAt: 0 });
   let state = emptyState();
 
   let hadBirthday = false; // set when old data still held a birthday, so the account copy is cleaned too
@@ -31,7 +31,7 @@
     if (profile) { profile.first = String(profile.first || ""); profile.last = String(profile.last || ""); } // edited or partial data
     const visits = s.visits || {};
     Object.values(visits).forEach(v => { if (v && typeof v === "object") delete v.points; }); // the app keeps no points
-    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, dayNotes: (s.dayNotes && typeof s.dayNotes === "object") ? Object.fromEntries(Object.entries(s.dayNotes).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim())) : {}, journalView: s.journalView === "photos" ? "photos" : "days", savedAt: s.savedAt || 0 };
+    return { plan: s.plan || [], visits, memories: s.memories || [], travelFrom: s.travelFrom || "", profile, wishCities: s.wishCities || [], visitedCountries: s.visitedCountries || [], visitedCities: (s.visitedCities || []).filter(id => CITIES[id]), tickedAt: (s.tickedAt && typeof s.tickedAt === "object") ? s.tickedAt : {}, stamps: (s.stamps && typeof s.stamps === "object") ? s.stamps : {}, todo: s.todo || {}, sharing: (s.sharing && typeof s.sharing === "object") ? Object.fromEntries(Object.entries(s.sharing).filter(([k, v]) => ["about", "travel", "milestones", "photos", "wishlist", "spots"].includes(k) && (v === "me" || v === "friends"))) : {}, friendPhotos: Array.isArray(s.friendPhotos) ? s.friendPhotos.filter(id => typeof id === "string").slice(0, 12) : [], blockedNames: (s.blockedNames && typeof s.blockedNames === "object") ? s.blockedNames : {}, recapHidden: Array.isArray(s.recapHidden) ? s.recapHidden.filter(x => typeof x === "string") : [], mySpots: Array.isArray(s.mySpots) ? s.mySpots.filter(x => x && x.id && x.name && CITIES[x.cityId]) : [], term: (s.term && s.term.start && s.term.end) ? { start: String(s.term.start), end: String(s.term.end) } : null, weekendPlans: (s.weekendPlans && typeof s.weekendPlans === "object") ? s.weekendPlans : {}, recapSeen: String(s.recapSeen || ""), dayPlan: (s.dayPlan && CITIES[s.dayPlan.cityId] && Array.isArray(s.dayPlan.ids)) ? s.dayPlan : null, dayNotes: (s.dayNotes && typeof s.dayNotes === "object") ? Object.fromEntries(Object.entries(s.dayNotes).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim())) : {}, savedAt: s.savedAt || 0 };
   }
   function load() {
     try {
@@ -2526,10 +2526,7 @@
         ${recapCardHTML()}
         <section class="row" id="journal">
           <div class="row-h"><h2>Journal</h2><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></div>
-          ${jMems.length ? `<div class="jview-wrap"><div class="seg2 jview" role="radiogroup" aria-label="Show the journal as">
-              <button type="button" role="radio" data-jview="days" aria-checked="${state.journalView !== "photos"}">Days</button>
-              <button type="button" role="radio" data-jview="photos" aria-checked="${state.journalView === "photos"}">All photos</button></div></div>
-            ${state.journalView === "photos" ? `<div class="collage">${journalTiles(jMems)}</div>` : journalDaysHTML(jMems)}`
+          ${jMems.length ? `<div id="j-body">${journalBodyHTML(jMems)}</div>`
             : `<button class="first-mem" id="first-memory"><span class="first-mem-ic">${ICON.camera}</span><b>Add your first photos</b><span>Each photo is placed where it was taken. After a trip, make a catalog to download or share.</span></button>`}
         </section>
       </div>`;
@@ -2541,9 +2538,7 @@
       social.tripsLoading = true; social.tripsTried = true;
       loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (onPassport() && (social.trips || []).length) redrawListPage(); });
     }
-    main.querySelectorAll("[data-jview]").forEach(b => b.onclick = () => { state.journalView = b.dataset.jview; save(); redrawListPage(); });
-    main.querySelectorAll("[data-daynote]").forEach(b => b.onclick = () => openDayNote(b.dataset.daynote));
-    const jMore = $("#j-more"); if (jMore) jMore.onclick = () => { journalDayLimit += 7; redrawListPage(); };
+    bindJournalBody(jMems);
     const favEmpty = $("#fav-empty"); if (favEmpty) favEmpty.onclick = openAddPhotos;
     const nudge = $("#nudge-acct"); if (nudge) nudge.onclick = openCreateAccount;
     main.querySelectorAll(".cstack[data-country]").forEach(b => b.addEventListener("click", () => openCountry(b.dataset.country)));
@@ -2580,42 +2575,48 @@
   }
   /* The journal as days: each day gets a title from the places in it, its photos, your notes and one note for
      the whole day (state.dayNotes["YYYY-MM-DD"]). Built from the journal each time; nothing extra is stored. */
-  let journalDayLimit = 7;
+  /* Journal: the photo collage (owner, Dec 24 2026: no day-by-day list, too much scrolling), narrowed by
+     Year / Month / Day. The filter lives for this visit only. Picking a day also shows that day's own note. */
   const jDayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  function journalDays(mems) {
-    const byDay = new Map();
-    mems.forEach(m => { const k = jDayKey(m.ts); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(m); });
-    Object.keys(state.dayNotes || {}).forEach(k => { if (!byDay.has(k)) byDay.set(k, []); });
-    return [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, list]) => {
-      list = list.slice().sort((a, b) => a.ts - b.ts);
-      const spots = [...new Set(list.map(m => m.spotId).filter(id => id && SPOTS[id]))];
-      const cities = [...new Set(list.map(m => m.cityId || (m.spotId && SPOTS[m.spotId] && SPOTS[m.spotId].cityId)).filter(id => id && CITIES[id]))];
-      const others = [...new Set(list.filter(m => !m.cityId && m.place && !/^Near /.test(m.place)).map(m => m.place.split(",")[0].trim()))];
-      const names = spots.map(id => SPOTS[id].name);
-      const title = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} & ${names[1]}` : names.length > 2 ? `${names[0]}, ${names[1]} & ${names.length - 2} more`
-        : cities.length ? (cities.length === 1 ? `Around ${CITIES[cities[0]].name}` : cities.map(id => CITIES[id].name).join(" & "))
-        : others.length ? others.slice(0, 2).join(" & ") : "A day";
-      return { key, ts: list.length ? list[0].ts : new Date(key + "T12:00").getTime(), title, cities, list,
-        photos: list.filter(m => m.photoId), notes: list.filter(m => !m.photoId && (m.caption || "").trim()), dayNote: (state.dayNotes || {})[key] || "" };
-    });
+  let jFilter = { y: "", m: "", d: "" };
+  const jMatch = k => (!jFilter.y || k.startsWith(jFilter.y)) && (!jFilter.m || k.startsWith(jFilter.m)) && (!jFilter.d || k === jFilter.d);
+  function journalBodyHTML(mems) {
+    const keys = mems.map(m => jDayKey(m.ts));
+    const count = (pre) => keys.filter(k => k.startsWith(pre)).length;
+    const uniq = list => [...new Set(list)].sort().reverse();
+    const years = uniq(keys.map(k => k.slice(0, 4)));
+    if (jFilter.y && !years.includes(jFilter.y)) jFilter = { y: "", m: "", d: "" };
+    const months = uniq(keys.filter(k => !jFilter.y || k.startsWith(jFilter.y)).map(k => k.slice(0, 7)));
+    if (jFilter.m && !months.includes(jFilter.m)) jFilter.m = jFilter.d = "";
+    const days = jFilter.m ? uniq(keys.filter(k => k.startsWith(jFilter.m))) : [];
+    if (jFilter.d && !days.includes(jFilter.d)) jFilter.d = "";
+    const at = k => new Date(k.length === 7 ? k + "-01T12:00" : k + "T12:00");
+    const withYear = years.length > 1 && !jFilter.y;
+    const opt = (v, label, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+    const shown = mems.filter(m => jMatch(jDayKey(m.ts)));
+    const any = jFilter.y || jFilter.m || jFilter.d;
+    const note = jFilter.d ? (state.dayNotes || {})[jFilter.d] || "" : "";
+    return `<div class="jfilter" role="group" aria-label="Show photos from">
+        <label class="jf"><span>Year</span><select id="jf-y">${opt("", "All years", jFilter.y)}${years.map(y => opt(y, `${y} (${count(y)})`, jFilter.y)).join("")}</select></label>
+        <label class="jf"><span>Month</span><select id="jf-m">${opt("", "All months", jFilter.m)}${months.map(mo => opt(mo, `${at(mo).toLocaleDateString(undefined, withYear ? { month: "long", year: "numeric" } : { month: "long" })} (${count(mo)})`, jFilter.m)).join("")}</select></label>
+        <label class="jf"><span>Day</span><select id="jf-d"${jFilter.m ? "" : " disabled"}>${opt("", jFilter.m ? "All days" : "Pick a month", jFilter.d)}${days.map(d => opt(d, `${at(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} (${count(d)})`, jFilter.d)).join("")}</select></label>
+      </div>
+      ${any ? `<p class="jf-sum" role="status">${shown.length} of ${mems.length} <button class="link-btn" id="jf-clear">Show everything</button></p>` : ""}
+      ${jFilter.d ? (note ? `<button class="jdaynote" data-daynote="${jFilter.d}">${esc(note)}<small>Edit</small></button>` : `<button class="jdaynote-add" data-daynote="${jFilter.d}">${ICON.plus} A few words about this day</button>`) : ""}
+      <div class="collage">${journalTiles(shown)}</div>`;
   }
-  function journalDaysHTML(mems) {
-    const days = journalDays(mems);
-    if (!days.length) return "";
-    const shown = days.slice(0, journalDayLimit);
-    return `<ol class="jdays">${shown.map(d => {
-      const c = d.cities[0] && CITIES[d.cities[0]];
-      const ph = d.photos.slice(0, 5);
-      return `<li class="jday" style="--acc:${c ? c.accent : "#172033"}">
-        <div class="jday-h">
-          <span class="jday-date"><b>${esc(new Date(d.ts).toLocaleDateString(undefined, { day: "numeric" }))}</b>${esc(new Date(d.ts).toLocaleDateString(undefined, { month: "short" }))}</span>
-          <span class="jday-t"><b>${esc(d.title)}</b><small>${esc(new Date(d.ts).toLocaleDateString(undefined, { weekday: "long" }) + (new Date(d.ts).getFullYear() !== new Date().getFullYear() ? ", " + new Date(d.ts).getFullYear() : ""))}${d.cities.length ? " · " + d.cities.map(id => `${CITIES[id].flag} ${esc(CITIES[id].name)}`).join(", ") : ""}</small></span>
-        </div>
-        ${ph.length ? `<div class="jday-ph n${ph.length}">${ph.map((m, i) => `<button class="jph" data-memory="${m.id}" aria-label="${esc(m.title)}"><img data-photo="${m.photoId}" alt="">${m.videoId ? `<i class="play" aria-label="Video">${ICON.play}</i>` : ""}${i === ph.length - 1 && d.photos.length > ph.length ? `<span class="jph-more">+${d.photos.length - ph.length}</span>` : ""}</button>`).join("")}</div>` : ""}
-        ${d.notes.map(m => `<button class="jnote" data-memory="${m.id}"><span aria-hidden="true">“</span>${esc(m.caption)}</button>`).join("")}
-        ${d.dayNote ? `<button class="jdaynote" data-daynote="${d.key}">${esc(d.dayNote)}<small>Edit</small></button>` : `<button class="jdaynote-add" data-daynote="${d.key}">${ICON.plus} A few words about this day</button>`}
-      </li>`; }).join("")}</ol>
-      ${days.length > shown.length ? `<button class="btn line block jmore" id="j-more">Show ${Math.min(7, days.length - shown.length)} more ${days.length - shown.length === 1 ? "day" : "days"}</button>` : ""}`;
+  function bindJournalBody(mems) {
+    const box = $("#j-body"); if (!box) return;
+    const redraw = focusId => {
+      box.innerHTML = journalBodyHTML(mems); hydratePhotos(box); bindJournalBody(mems);
+      const f = focusId && $("#" + focusId, box); if (f && !f.disabled) f.focus({ preventScroll: true });
+    };
+    const y = $("#jf-y", box), m = $("#jf-m", box), d = $("#jf-d", box), c = $("#jf-clear", box);
+    y.onchange = () => { jFilter = { y: y.value, m: "", d: "" }; redraw("jf-y"); };
+    m.onchange = () => { jFilter.m = m.value; jFilter.d = ""; redraw("jf-m"); };
+    d.onchange = () => { jFilter.d = d.value; redraw("jf-d"); };
+    if (c) c.onclick = () => { jFilter = { y: "", m: "", d: "" }; redraw("jf-m"); };
+    box.querySelectorAll("[data-daynote]").forEach(b => b.onclick = () => openDayNote(b.dataset.daynote));
   }
   function openDayNote(key) {
     const cur = (state.dayNotes || {})[key] || "";

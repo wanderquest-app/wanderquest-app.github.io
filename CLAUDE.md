@@ -212,11 +212,11 @@ photo "rails" that scroll across the screen.
   were (`located: "day"`, shown with a dashed outline and "?" in the grid). If every photo has a place, a one-screen
   summary appears ("N photos ready", the days with their places and thumbnails, "New on your passport: …") with one
   button, **Add to my journal**, plus "Check the places first" (the full grid). Only photos that can't be placed open the
-  grid straight away. After saving, an "N photos added" sheet lists the days and new cities. The Passport journal shows
-  **Days** by default (`journalDays()`, `journalDaysHTML()`): newest day first, 7 at a time ("Show more"), each titled from
-  its places ("Belém Tower", "Around Lisbon"), with the weekday and cities, up to 5 photos, the day's notes, and one
-  private note for the whole day (`state.dayNotes["YYYY-MM-DD"]`, `openDayNote()`). "All photos" switches to the old
-  collage (`state.journalView`).
+  grid straight away. After saving, an "N photos added" sheet lists the days and new cities. **The Passport journal is
+  the photo collage** (owner, Dec 24 2026: the day-by-day list made too much scrolling, removed; don't bring it back)
+  with **Year / Month / Day filters** above it (`journalBodyHTML()`, `bindJournalBody()`, `jFilter`, kept for the visit
+  only): each lists only periods that have entries, with counts; Day waits for a month; "N of M · Show everything"
+  clears. Picking a day also shows that day's private note (`state.dayNotes["YYYY-MM-DD"]`, `openDayNote()`).
 - **Add places** (Dec 2026): "Add places" on Saved places / Start your list, plus an "Add more places" card at
   the end of the saved rail (`data-addplaces` → `openPlaceAdder()`): full-screen search over every place
   (name, city or country), Save/Saved toggles, stays open, Passport redraws on Done.
