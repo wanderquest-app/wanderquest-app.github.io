@@ -2327,3 +2327,23 @@ button.frow { width: 100%; background: none; border-left: 0; border-right: 0; bo
 .sem-done { box-shadow: inset 0 0 0 2px var(--stamp-soft); }
 .sem-l, .sem-r { display: grid; gap: 10px; min-width: 0; align-content: start; }
 @media (min-width: 900px) { .sem-now { grid-template-columns: 1fr 1fr; column-gap: 28px; } .sem-ask, .sem:not(.sem-now) { max-width: 640px; } }
+
+/* ---------- On your phone: install + alerts (Dec 2026) ---------- */
+.phone-card { margin: 16px var(--edge) 0; padding: 18px; border-radius: 24px; background: #fff; display: flex; gap: 14px; align-items: flex-start; box-shadow: inset 0 0 0 2px var(--route-soft); }
+.phone-card h2 { font-size: var(--step-1); margin: 0 0 4px; }
+.phone-card p { margin: 0; color: var(--slate); }
+.phone-app { flex: none; width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
+.phone-ic { flex: none; width: 56px; height: 56px; border-radius: 16px; background: var(--ink); display: grid; place-items: center; }
+.phone-ic svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.phone-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.phone-acts .btn { min-height: 48px; }
+.phone-steps { margin: 12px 0 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.phone-steps li { padding-left: 2px; }
+.ios-share { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--route); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sheet .phone-steps { margin: 16px 0; }
+.al-promise { margin: 4px 0 14px; }
+.al-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.al-row input { flex: none; width: 26px; height: 26px; margin: 2px 0 0; accent-color: var(--ink); }
+.al-row span { display: flex; flex-direction: column; }
+.al-row small { color: var(--slate); font-size: var(--step--1); }
+@media (min-width: 900px) { .phone-card { max-width: 640px; } }

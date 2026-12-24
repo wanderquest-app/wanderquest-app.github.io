@@ -190,6 +190,23 @@ photo "rails" that scroll across the screen.
   the weekend sheet to plan it there. Before the term: "Starts in N days". After it: "Finished N days ago" → the recap
   for the term dates. Trips with friends count as planned (the Passport loads them once when logged in). The recap's
   "since you arrived" also counts the term start. `wkLabel()` reads "Sat 26 – Sun 27 Dec".
+- **On your phone: install + alerts** (Dec 24 2026, roadmap item 3). **Alerts must stay minimal** (owner): only four kinds,
+  a friend request, being added to a trip, a trip's dates changing (changes within 5 min become one alert), and "Your
+  <Month> recap is ready" (1st–3rd, only with activity last month). At most 2 a day per person, none 9pm–9am in the
+  phone's time zone (held till morning), unsent ones dropped after 3 days, off until the person turns them on. Don't add
+  kinds (no "accepted", no trip places, no nudges) without the owner. The database decides all of this
+  (`supabase/push.sql`: `push_subs` (one row per phone, read own only; written via `push_subscribe()` /
+  `push_unsubscribe()`, endpoints limited to real push services), `private.push_outbox` filled by triggers on
+  friendships / trip_members / trips, `push_claim()` for the sender, `private.push_keys`). The sender is the edge function
+  `push-send` (`supabase/functions/push-send/index.ts`, deployed from the dashboard editor, "Verify JWT" off), run every
+  5 minutes by pg_cron (`supabase/push_cron.sql`, job `wanderquest-push`); it made its own VAPID keys on first run and
+  keeps them in the database, so no secret is typed anywhere. App: one card on the Passport at most (`phoneCardHTML()`):
+  "Turn on alerts?" (logged in, on the home screen or Android) else "Put WanderQuest on your home screen" on phones
+  (Chrome's install prompt when offered, else steps; "Got it" hides it, it comes back once after 7 days;
+  `localStorage["wanderquest.phone"]`). Settings → Alerts (`openAlerts()`: Friends and trips / Monthly recap; iPhone
+  needs the home screen first; needs an account) and Add to home screen. Log out / delete account forget the phone
+  (`alertsForget()`). sw.js shows the alert and opens its page (`#/...` only). Tests: `tools/rls/rls_test3.py` (50),
+  `tools/e2e/test_push.py` (sender + real encryption with a pretend push service in /tmp/push).
 - **Photo-first journal** (Dec 24 2026, owner's pick after the reorganisation): "Add photos" now builds the journal
   for you. After reading the photos, ones without a location are placed where the other photos **from that same day**
   were (`located: "day"`, shown with a dashed outline and "?" in the grid). If every photo has a place, a one-screen
@@ -451,6 +468,6 @@ http://localhost:8000. Location checks need HTTPS or localhost.
   checked against an official source) and to its country's `cities` list. A new country also needs an
   outline in `countries.geo.json` and a `REGIONS` entry. Run the check.
 - **Roadmap (owner, Dec 24 2026), in order:** (1) photo-first journal — done; (2) make the semester the centre — first step done
-  (the semester card); (3) install to the phone + alerts; (4) more student know-how from real sources.
+  (the semester card); (3) install to the phone + alerts — done; (4) more student know-how from real sources.
 - The Stride running-club CRM is a separate project still in Antigravity's folder
   (`~/.gemini/antigravity/scratch/stride-running-crm`); it will be moved over later.

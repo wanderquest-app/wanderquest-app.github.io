@@ -165,6 +165,7 @@
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.6a4.3 4.3 0 017.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>'
   };
@@ -778,6 +779,8 @@
       uploadPendingPhotos();
       forgetBirthday();
       loadSocial(); // your username and friends; also brings shared sections up to date
+      alertsRefresh(); // keeps this phone's alert time zone current
+      if (onPassport() && !$(".phone-card") && phoneCardHTML()) redrawListPage(); // the page was drawn before the login was found
     } catch (e) { setSyncStatus("offline"); }
   }
   window.addEventListener("online", () => { if (user) { if (unsynced()) pushState(); uploadPendingPhotos(); } });
@@ -790,6 +793,7 @@
       ? "Some changes haven't reached your account yet because you're offline. If you log out now, they'll be lost. Log out anyway?"
       : "Log out? Your journal stays in your account. It will be removed from this phone until you log in again.";
     if (!confirm(msg)) return;
+    await alertsForget();
     await sbc.auth.signOut({ scope: "local" }).catch(() => {});
     user = null;
     await wipeLocal();
@@ -2504,6 +2508,7 @@
           <div class="pcover-acts"><button class="pcover-share pcover-add" id="cover-photos">${ICON.camera}Add photos</button>${stamped.size || beenCo.size ? `<button class="pcover-share" id="share-pass">${ICON.share || ""}Share my passport</button>` : ""}</div>
         </header>
         ${semesterCardHTML("passport")}
+        ${phoneCardHTML()}
         ${recapNudgeHTML()}
         ${favSection}
         <div id="arrive-slot"></div>
@@ -2531,6 +2536,7 @@
     hydratePhotos(main);
     $("#add-memory").onclick = () => openMemoryEditor();
     bindSemester(main);
+    bindPhoneCard(main);
     if (user && !social.tripsLoading && !social.tripsTried) { // trips with friends count as planned weekends
       social.tripsLoading = true; social.tripsTried = true;
       loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (onPassport() && (social.trips || []).length) redrawListPage(); });
@@ -3777,6 +3783,174 @@
         <small>${recapStats(d).filter(x => x[0]).map(([n, l]) => `${n} ${l}`).join(" · ")}</small></span></a>`;
   }
 
+
+  /* ---------- On your phone: install + alerts (Dec 2026, roadmap step 3) ----------
+     Alerts are kept to a minimum (owner): friend requests, being added to a trip, a trip's dates changing, and the
+     monthly recap. At most 2 a day and none at night; the database decides (supabase/push.sql). Off until turned on. */
+  const PHONE_KEY = "wanderquest.phone"; // this device only: { installNo, installNoAt, alertsNo }
+  const phoneMem = () => { try { return JSON.parse(localStorage.getItem(PHONE_KEY)) || {}; } catch (e) { return {}; } };
+  const phoneSet = o => { try { localStorage.setItem(PHONE_KEY, JSON.stringify(Object.assign(phoneMem(), o))); } catch (e) {} };
+  const UA = navigator.userAgent || "";
+  const isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(UA);
+  const isStandalone = () => { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) { return false; } };
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+  const alertsPossible = () => pushSupported() && (!isIOS || isStandalone());
+  let installEvt = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; if (onPassport() && $(".phone-card")) redrawListPage(); });
+  window.addEventListener("appinstalled", () => { installEvt = null; if (onPassport()) redrawListPage(); });
+
+  const SHARE_IC = '<svg class="ios-share" viewBox="0 0 24 24" aria-label="Share"><path d="M12 15V3M7 8l5-5 5 5M5 11v8a2 2 0 002 2h10a2 2 0 002-2v-8"/></svg>';
+  function installStepsHTML() {
+    if (isIOS) return `<ol class="phone-steps">
+        <li>Tap ${SHARE_IC} <b>Share</b> (bottom of the screen in Safari, top right in Chrome).</li>
+        <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        <li>Open WanderQuest from your home screen.</li></ol>`;
+    return `<ol class="phone-steps">
+        <li>Open your browser's menu <b>⋮</b> (top right).</li>
+        <li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
+        <li>Open WanderQuest from your home screen.</li></ol>`;
+  }
+  // One card on the Passport at most: "Turn on alerts" once it's on the home screen, otherwise "Add to home screen".
+  function phoneCardHTML() {
+    const m = phoneMem();
+    if (user && alertsPossible() && (isStandalone() || isAndroid) && Notification.permission === "default" && !m.alertsNo) {
+      return `<section class="phone-card" aria-labelledby="pc-h">
+        <span class="phone-ic">${ICON.bell}</span>
+        <div><h2 id="pc-h">Turn on alerts?</h2>
+          <p>Only friend requests, trips you're added to or whose dates change, and your monthly recap. Never more than 2 a day, never at night.</p>
+          <div class="phone-acts"><button class="btn primary" id="pc-alerts">Turn on alerts</button><button class="btn line" data-pcno="alerts">Not now</button></div></div>
+      </section>`;
+    }
+    if (isStandalone() || !(isIOS || isAndroid)) return "";
+    const again = m.installNo === 1 && Date.now() - (m.installNoAt || 0) > 7 * 864e5;
+    if (m.installNo && !again) return "";
+    return `<section class="phone-card" aria-labelledby="pc-h">
+        <img class="phone-app" src="icons/icon-192.png" alt="" width="56" height="56">
+        <div><h2 id="pc-h">Put WanderQuest on your home screen</h2>
+          <p>It opens full screen like an app, works offline, and can tell you about friend requests and trips.</p>
+          ${installEvt ? "" : installStepsHTML()}
+          <div class="phone-acts">${installEvt ? `<button class="btn primary" id="pc-install">Add to home screen</button>` : ""}<button class="btn line" data-pcno="install">${installEvt ? "Not now" : "Got it"}</button></div></div>
+      </section>`;
+  }
+  function bindPhoneCard(root) {
+    const no = root.querySelector("[data-pcno]");
+    if (no) no.onclick = () => {
+      if (no.dataset.pcno === "alerts") phoneSet({ alertsNo: Date.now() });
+      else { const m = phoneMem(); phoneSet({ installNo: (m.installNo || 0) + 1, installNoAt: Date.now() }); }
+      const card = no.closest(".phone-card"); if (card) card.remove();
+    };
+    const ins = root.querySelector("#pc-install");
+    if (ins) ins.onclick = async () => {
+      const e = installEvt; if (!e) return;
+      installEvt = null;
+      try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === "dismissed") { const m = phoneMem(); phoneSet({ installNo: (m.installNo || 0) + 1, installNoAt: Date.now() }); } } catch (x) {}
+      redrawListPage();
+    };
+    const al = root.querySelector("#pc-alerts");
+    if (al) al.onclick = async () => {
+      al.disabled = true; al.textContent = "Turning on…";
+      const ok = await alertsTurnOn(true, true);
+      if (ok) toast("Alerts are on. Change them any time in Settings.");
+      redrawListPage();
+    };
+  }
+
+  const b64uBytes = s => { const p = "=".repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  async function pushSub() {
+    if (!pushSupported()) return null;
+    try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (e) { return null; }
+  }
+  const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } };
+  async function pushSave(s, friends, recap) {
+    const j = s.toJSON();
+    const { error } = await sbc.rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_tz: myZone(), p_friends: friends, p_recap: recap });
+    if (error) throw error;
+  }
+  // Asks the phone for permission (must start from a tap), subscribes, and tells the database what to send.
+  async function alertsTurnOn(friends, recap) {
+    try {
+      const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (perm !== "granted") { toast(perm === "denied" ? "Alerts are blocked. You can allow them in your phone's settings." : "Alerts stay off"); return false; }
+      const reg = await navigator.serviceWorker.ready;
+      let s = await reg.pushManager.getSubscription();
+      if (!s) {
+        const { data: pk, error } = await sbc.rpc("push_public_key");
+        if (error || !pk) throw new Error("no key yet");
+        s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(pk) });
+      }
+      await pushSave(s, friends, recap);
+      return true;
+    } catch (e) { toast("Couldn't turn alerts on. Check your connection and try again."); return false; }
+  }
+  // Before logging out or deleting the account: this phone stops getting that account's alerts.
+  async function alertsForget() {
+    const s = await pushSub(); if (!s) return;
+    if (user) await sbc.rpc("push_unsubscribe", { p_endpoint: s.endpoint }).then(() => {}, () => {});
+    await s.unsubscribe().catch(() => {});
+  }
+  async function alertsCurrent() {
+    const s = await pushSub();
+    if (!s || !user) return null;
+    const { data } = await sbc.from("push_subs").select("friends,recap,tz").eq("endpoint", s.endpoint).maybeSingle();
+    return data ? { s, ...data } : null;
+  }
+  // After logging in: keep the phone's time zone current (quiet hours) and its push address fresh.
+  async function alertsRefresh() {
+    try {
+      if (!user || !pushSupported() || Notification.permission !== "granted") return;
+      const cur = await alertsCurrent();
+      if (cur && cur.tz !== myZone()) await pushSave(cur.s, cur.friends, cur.recap);
+    } catch (e) {}
+  }
+
+  async function openAlerts() {
+    let inner;
+    if (!pushSupported()) inner = `<p>This browser can't show alerts. On a phone, open WanderQuest in Safari (iPhone) or Chrome (Android).</p>`;
+    else if (isIOS && !isStandalone()) inner = `<p>On iPhone, alerts work once WanderQuest is on your home screen:</p>${installStepsHTML()}<p class="fineprint">Then open it from the home screen and come back here.</p>`;
+    else if (!user) inner = `<p>Alerts are about friends and trips, so they need an account.</p><button class="btn primary block" id="al-acct">Create a free account</button>`;
+    else if (Notification.permission === "denied") inner = `<p>Alerts are blocked for WanderQuest on this ${isIOS || isAndroid ? "phone" : "browser"}.</p><p class="fineprint">${isIOS ? "To allow them: Settings › Notifications › WanderQuest." : isAndroid ? "To allow them: long-press the WanderQuest icon › App info › Notifications." : "To allow them, use the site settings next to the address bar."}</p>`;
+    else inner = `<p class="lede" id="al-load">Checking…</p>`;
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Alerts</h2>
+      <p class="fineprint al-promise">WanderQuest only sends what's listed here. Never more than 2 a day, and never between 9pm and 9am.</p>
+      ${inner}`, async body => {
+      const acct = $("#al-acct", body); if (acct) acct.onclick = () => { closeSheet(); openCreateAccount(); };
+      const load = $("#al-load", body); if (!load) return;
+      let cur = null; try { cur = await alertsCurrent(); } catch (e) {}
+      load.outerHTML = `
+        <label class="al-row"><input type="checkbox" id="al-f" ${cur && cur.friends ? "checked" : ""}><span><b>Friends and trips</b><small>A friend request, being added to a trip, or a trip's dates changing</small></span></label>
+        <label class="al-row"><input type="checkbox" id="al-r" ${cur && cur.recap ? "checked" : ""}><span><b>Monthly recap</b><small>On the 1st, if you visited or added something that month</small></span></label>
+        <p class="fineprint" id="al-msg" role="status"></p>`;
+      const f = $("#al-f", body), r = $("#al-r", body), msg = $("#al-msg", body);
+      const apply = async () => {
+        f.disabled = r.disabled = true; msg.textContent = "Saving…";
+        let ok = true;
+        if (!f.checked && !r.checked) { await alertsForget(); }
+        else {
+          const s = await pushSub();
+          if (s && Notification.permission === "granted") { try { await pushSave(s, f.checked, r.checked); } catch (e) { ok = false; } }
+          else ok = await alertsTurnOn(f.checked, r.checked);
+        }
+        if (!ok) { const c = await alertsCurrent().catch(() => null); f.checked = !!(c && c.friends); r.checked = !!(c && c.recap); }
+        f.disabled = r.disabled = false;
+        msg.textContent = ok ? (f.checked || r.checked ? "Saved. Alerts are on for this phone." : "Alerts are off for this phone.") : "Couldn't save. Check your connection.";
+      };
+      f.onchange = apply; r.onchange = apply;
+    });
+  }
+  async function alertsSummary(el) {
+    if (!el) return;
+    if (!user || !pushSupported() || Notification.permission !== "granted") { el.textContent = "Off"; return; }
+    const c = await alertsCurrent().catch(() => null);
+    el.textContent = !c ? "Off" : [c.friends && "friends and trips", c.recap && "monthly recap"].filter(Boolean).join(", ").replace(/^./, x => x.toUpperCase());
+  }
+  // A tapped alert opens the right page (the service worker passes the address on).
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+    const u = e.data && e.data.go;
+    if (typeof u === "string" && /^#\/[\w\/-]*$/.test(u)) location.hash = u;
+  });
+
   /* ---------- Delete my account ---------- */
   async function removeFolder(bucket) {
     for (let guard = 0; guard < 50; guard++) {
@@ -3805,6 +3979,7 @@
         try {
           await removeFolder("shared");
           await removeFolder("photos");
+          await alertsForget();
           const { error } = await sbc.rpc("delete_my_account");
           if (error) throw error;
         } catch (e) {
@@ -3845,6 +4020,8 @@
       <div class="set-list">
         <a class="set-row" href="#/welcome/edit"><b>Edit your setup</b><small>Name, home country, city, studying or traveling</small></a>
         <button class="set-row" id="s-priv"><b>Privacy & sharing</b><small>What friends can see. Everything starts as only you</small></button>
+        <button class="set-row" id="s-alerts"><b>Alerts</b><small id="s-alerts-now">Off</small></button>
+        ${isStandalone() || !(isIOS || isAndroid) ? "" : `<button class="set-row" id="s-install"><b>Add to home screen</b><small>Opens full screen like an app and works offline</small></button>`}
         ${user ? `
           <button class="set-row" id="s-pw"><b>Change password</b></button>
           <button class="set-row" id="s-out"><b>Log out</b><small>Your journal stays in your account</small></button>
@@ -3863,6 +4040,9 @@
       on("s-export", exportBackup);
       on("s-credits", openCredits);
       on("s-priv", openPrivacy);
+      on("s-alerts", openAlerts);
+      on("s-install", () => { if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); closeSheet(); } else openSheet(`<h2 id="sheet-title" tabindex="-1">Add to home screen</h2>${installStepsHTML()}`); });
+      alertsSummary($("#s-alerts-now", body));
       on("s-del", openDeleteAccount);
       body.querySelectorAll("[data-mecolor]").forEach(b => b.addEventListener("click", () => {
         if (!state.profile) return;

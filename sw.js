@@ -1,5 +1,5 @@
 // Keeps the app working with a weak or missing connection.
-const CACHE = "wanderquest-v3-21";
+const CACHE = "wanderquest-v3-22";
 const OFFLINE = "wanderquest-offline"; // cities saved for offline (kept across updates)
 const SHELL = ["./", "index.html", "styles.css", "app.js", "data.js", "vendor/supabase.js", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "countries.geo.json", "catalog.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png"];
 
@@ -29,4 +29,23 @@ self.addEventListener("fetch", e => {
       return res;
     })));
   }
+});
+
+// Alerts (Dec 2026). The database decides what's sent (supabase/push.sql); this only shows it.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : "" }; }
+  const url = typeof d.url === "string" && /^#\/[\w\/-]*$/.test(d.url) ? d.url : "#/journal";
+  e.waitUntil(self.registration.showNotification(d.title || "WanderQuest", {
+    body: d.body || "", icon: "icons/icon-192.png", tag: d.tag || undefined, data: { url }
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "#/journal";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.postMessage({ go: url }); return open.focus(); }
+    return self.clients.openWindow(new URL(url, self.registration.scope).href);
+  }));
 });
