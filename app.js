@@ -478,7 +478,7 @@
           <h1>Trips</h1>
           <p class="xsub">Your weekends, trips with friends, the places you want to see, and how to get there.</p>
         </header>
-        ${weekendsCardHTML()}
+        ${semesterCardHTML("trips")}
         ${user ? `<div class="tsec">${tripsSectionHTML()}</div>` : `
         <a class="wk-card tfr-card" href="#/friends"><span class="wk-card-n">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
         ${hsT.wishlist}
@@ -582,6 +582,7 @@
     $("#t-to").onchange = e => { if (e.target.value) go(`#/travel/${e.target.value}`); };
     $("#t-swap").onclick = () => { state.travelFrom = toC.id; save(); go(`#/travel/${fromC.id}`); };
     // Trips with friends (needs an account): load friends and trips once, then draw again in place.
+    bindSemester(main);
     const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
     main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
     if (user && !social.tripsLoading && !social.tripsTried && (!social.loaded || !social.tripsLoaded)) {
@@ -2502,6 +2503,7 @@
           </div>
           <div class="pcover-acts"><button class="pcover-share pcover-add" id="cover-photos">${ICON.camera}Add photos</button>${stamped.size || beenCo.size ? `<button class="pcover-share" id="share-pass">${ICON.share || ""}Share my passport</button>` : ""}</div>
         </header>
+        ${semesterCardHTML("passport")}
         ${recapNudgeHTML()}
         ${favSection}
         <div id="arrive-slot"></div>
@@ -2528,6 +2530,11 @@
       </div>`;
     hydratePhotos(main);
     $("#add-memory").onclick = () => openMemoryEditor();
+    bindSemester(main);
+    if (user && !social.tripsLoading && !social.tripsTried) { // trips with friends count as planned weekends
+      social.tripsLoading = true; social.tripsTried = true;
+      loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (onPassport() && (social.trips || []).length) redrawListPage(); });
+    }
     main.querySelectorAll("[data-jview]").forEach(b => b.onclick = () => { state.journalView = b.dataset.jview; save(); redrawListPage(); });
     main.querySelectorAll("[data-daynote]").forEach(b => b.onclick = () => openDayNote(b.dataset.daynote));
     const jMore = $("#j-more"); if (jMore) jMore.onclick = () => { journalDayLimit += 7; redrawListPage(); };
@@ -3439,7 +3446,80 @@
     if (plan.cityId && CITIES[plan.cityId]) return { kind: "plan", text: CITIES[plan.cityId].name, cityId: plan.cityId };
     return { kind: "free", text: "Free" };
   }
-  const wkLabel = w => { const a = dayFromIso(w.sat), b = dayFromIso(w.sun); return `${a.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })} – ${b.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`; };
+  // "Sat 26 – Sun 27 Dec" (or "Sat 31 Jan – Sun 1 Feb"), the same in every language's order
+  const wkLabel = w => {
+    const a = dayFromIso(w.sat), b = dayFromIso(w.sun), wd = d => d.toLocaleDateString(undefined, { weekday: "short" }), mo = d => d.toLocaleDateString(undefined, { month: "short" });
+    return `${wd(a)} ${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + mo(a) : ""} – ${wd(b)} ${b.getDate()} ${mo(b)}`;
+  };
+  /* ---------- Your semester: the heart of the app (owner, Dec 24 2026) ----------
+     One card at the top of the Passport and of Trips: where you are in the term, the weekends left and how many are
+     planned, and the next weekend with a tap to plan it. Before the term: a countdown. After it: the semester recap.
+     No term dates yet: two date boxes right in the card. Travellers see their trip dates the same way. */
+  function semesterCardHTML(where) {
+    const p = state.profile || {}; if (!p.city) return "";
+    const r = termRange(), word = p.mode === "travel" ? "trip" : "semester";
+    if (!r) return `<section class="sem sem-ask">
+        <h2>Your ${word}</h2>
+        <p>Add your ${word === "trip" ? "trip" : "term"} dates to see the weekends you have left and plan them.</p>
+        <form class="recap-dates sem-form" data-semform="${where}">
+          <label>${word === "trip" ? "Trip starts" : "Term starts"}<input type="date" name="a" required></label>
+          <label>${word === "trip" ? "Trip ends" : "Term ends"}<input type="date" name="b" required></label>
+          <button class="btn primary" type="submit">Save</button></form>
+      </section>`;
+    const DAYMS = 86400000, today = new Date(); today.setHours(12, 0, 0, 0);
+    const a = dayFromIso(r.start), b = dayFromIso(r.end);
+    const totalDays = Math.max(1, Math.round((b - a) / DAYMS) + 1);
+    const fmt = d => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    if (today < a) {
+      const n = Math.round((a - today) / DAYMS);
+      return `<section class="sem"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">Dates</a></div>
+        <p class="sem-big">Starts in ${n} ${n === 1 ? "day" : "days"}</p>
+        <p class="sem-sub">${esc(fmt(a))} – ${esc(fmt(b))} · ${weekendsList().length} weekends to plan</p>
+        <a class="btn primary block" href="#/weekends">Plan your weekends</a></section>`;
+    }
+    if (today > b) {
+      const n = Math.round((today - b) / DAYMS);
+      return `<section class="sem sem-done"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">Dates</a></div>
+        <p class="sem-big">${n <= 1 ? "Just finished" : `Finished ${n} days ago`}</p>
+        <p class="sem-sub">${esc(fmt(a))} – ${esc(fmt(b))}</p>
+        <a class="btn primary block" href="#/recap/c${r.start.replace(/-/g, "")}-${r.end.replace(/-/g, "")}">See your ${word} recap</a></section>`;
+    }
+    const day = Math.round((today - a) / DAYMS) + 1, left = Math.round((b - today) / DAYMS);
+    const week = Math.ceil(day / 7), weeks = Math.ceil(totalDays / 7);
+    const ws = weekendsList(), st = ws.map(w => ({ w, s: weekendStatus(w) }));
+    const planned = st.filter(x => x.s.kind === "plan").length, withFr = st.filter(x => x.s.kind === "trip").length, free = st.filter(x => x.s.kind === "free").length;
+    const next = st[0];
+    const nextLine = !next ? "" : next.s.kind === "trip" ? `With friends: ${esc(next.s.text)}` : next.s.kind === "plan" ? `${CITIES[next.s.cityId].flag} ${esc(CITIES[next.s.cityId].name)}` : next.s.kind === "busy" ? "Busy" : "Free";
+    const ideas = next && next.s.kind === "free" ? weekendIdeas().slice(0, 2) : [];
+    return `<section class="sem sem-now">
+        <div class="sem-l">
+        <div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/weekends">All weekends</a></div>
+        <p class="sem-big">${word === "trip" ? `Day ${day} of ${totalDays}` : `Week ${week} of ${weeks}`}</p>
+        <div class="sem-bar" role="img" aria-label="${Math.round(day / totalDays * 100)}% of your ${word} done"><i style="width:${Math.min(100, Math.round(day / totalDays * 100))}%"></i></div>
+        <p class="sem-sub">${left} ${left === 1 ? "day" : "days"} left · until ${esc(fmt(b))}</p>
+        </div><div class="sem-r">
+        ${ws.length ? `<div class="sem-stats">
+          <div><b>${ws.length}</b><span>${ws.length === 1 ? "weekend" : "weekends"} left</span></div>
+          <div><b>${planned + withFr}</b><span>planned</span></div>
+          <div><b>${free}</b><span>free</span></div></div>` : ""}
+        ${next ? `<button class="sem-next sem-${next.s.kind}" data-semwk="${next.w.sat}">
+          <small>${today.getDay() === 6 || today.getDay() === 0 ? "This weekend" : "Next weekend"} · ${esc(wkLabel(next.w))}</small>
+          <b>${nextLine}</b>
+          ${ideas.length ? `<span>Ideas: ${ideas.map(x => `${esc(x.c.name)} (${x.km.toLocaleString()} km)`).join(", ")}</span>` : `<span>Tap to change</span>`}
+        </button>` : ""}
+        <a class="btn line block" href="#/weekends">Plan your weekends</a>
+      </div></section>`;
+  }
+  // Wire the card wherever it's drawn (Passport, Trips).
+  function bindSemester(root) {
+    root.querySelectorAll("[data-semform]").forEach(f => f.onsubmit = e => {
+      e.preventDefault();
+      const a = f.elements.a.value, b = f.elements.b.value;
+      if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; }
+      state.term = { start: a, end: b }; save(); redrawListPage(); toast("Saved. Here are your weekends.");
+    });
+    root.querySelectorAll("[data-semwk]").forEach(btn => btn.onclick = () => { const w = weekendsList().find(x => x.sat === btn.dataset.semwk); if (w) openWeekend(w); });
+  }
   function weekendsCardHTML() {
     if (!state.profile) return "";
     const ws = weekendsList();
@@ -3492,7 +3572,7 @@
   function openWeekend(w) {
     const st = weekendStatus(w), plan = (state.weekendPlans || {})[w.sat] || {};
     const ideas = weekendIdeas();
-    const setPlan = v => { state.weekendPlans = Object.assign({}, state.weekendPlans); if (v) state.weekendPlans[w.sat] = v; else delete state.weekendPlans[w.sat]; save(); closeSheet(); viewWeekends(); };
+    const setPlan = v => { state.weekendPlans = Object.assign({}, state.weekendPlans); if (v) state.weekendPlans[w.sat] = v; else delete state.weekendPlans[w.sat]; save(); closeSheet(); if (/^#\/weekends/.test(location.hash)) viewWeekends(); else redrawListPage(); };
     openSheet(`
       <h2 id="sheet-title" tabindex="-1">${esc(wkLabel(w))}</h2>
       ${st.kind === "trip" ? `<p class="lede">You're going to ${esc(CITIES[st.trip.city] ? CITIES[st.trip.city].name : st.trip.title)} with friends.</p><a class="btn primary block" href="#/trip/${st.trip.id}">Open the trip</a>` : `
@@ -4795,6 +4875,7 @@
     allStamps().forEach(v => v.ts && ts.push(v.ts));
     const p = state.profile || {};
     if (p.mode === "travel" && p.tripFrom) ts.push(new Date(p.tripFrom + "T00:00").getTime());
+    if (state.term && state.term.start) ts.push(new Date(state.term.start + "T00:00").getTime());
     return ts.length ? Math.min(...ts) : (p.createdAt > 1 ? p.createdAt : Date.now());
   }
   function recapRange(key) {

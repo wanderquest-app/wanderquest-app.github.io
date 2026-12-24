@@ -86,7 +86,7 @@ async def main():
         if idea: await idea.click(); await A.wait_for_timeout(800)
         check(await A.query_selector(".wk-plan") is not None, "Planning a free weekend marks it planned")
         await A.goto(BASE + "#/travel"); await A.wait_for_timeout(1200)
-        check("free weekend" in (await A.inner_text(".wk-card")), "Travel page shows the weekends card")
+        check("weekends" in (await A.inner_text(".sem")), "Trips page leads with the semester card")
         # Friend page shows wishlist + spots
         ben_id = db("select user_id from profiles where username='ben_o'"); anna_id = db("select user_id from profiles where username='anna.r'")
         await B.goto(BASE + "#/friend/" + anna_id); await B.reload(); await B.wait_for_timeout(2500)

@@ -183,6 +183,13 @@ photo "rails" that scroll across the screen.
   group that doesn't have its own place (photos placed by their location or a visit keep theirs; a pin badge marks
   them). Tap a photo to change just that one. Every picker is the searchable list and holds every place in every
   city (cities from the batch and home first). Saving runs three at a time with "Saving N of M…".
+- **Your semester card** (Dec 24 2026, roadmap item 2, "make the semester the centre"; `semesterCardHTML()`,
+  `bindSemester()`): leads both the Passport (right under the banner) and Trips (replaced the weekends card). No dates →
+  two date boxes in the card (`state.term`). During the term: "Week 17 of 22" (travellers: "Day 3 of 10"), a progress
+  bar, days left, weekends left / planned / free, and the next weekend (status, or nearby ideas when free) which opens
+  the weekend sheet to plan it there. Before the term: "Starts in N days". After it: "Finished N days ago" → the recap
+  for the term dates. Trips with friends count as planned (the Passport loads them once when logged in). The recap's
+  "since you arrived" also counts the term start. `wkLabel()` reads "Sat 26 – Sun 27 Dec".
 - **Photo-first journal** (Dec 24 2026, owner's pick after the reorganisation): "Add photos" now builds the journal
   for you. After reading the photos, ones without a location are placed where the other photos **from that same day**
   were (`located: "day"`, shown with a dashed outline and "?" in the grid). If every photo has a place, a one-screen
@@ -443,8 +450,7 @@ http://localhost:8000. Location checks need HTTPS or localhost.
   the city to `data.js` (airport code, checked coords and photos, `type` on every place, emergency number
   checked against an official source) and to its country's `cities` list. A new country also needs an
   outline in `countries.geo.json` and a `REGIONS` entry. Run the check.
-- **Roadmap (owner, Dec 24 2026), in order:** (1) photo-first journal — done; (2) **make the semester the centre**
-  (a semester summary at the heart of the app, e.g. "8 weekends left · 3 planned", term progress, weekends and trips
-  with friends up front); (3) install to the phone + alerts; (4) more student know-how from real sources.
+- **Roadmap (owner, Dec 24 2026), in order:** (1) photo-first journal — done; (2) make the semester the centre — first step done
+  (the semester card); (3) install to the phone + alerts; (4) more student know-how from real sources.
 - The Stride running-club CRM is a separate project still in Antigravity's folder
   (`~/.gemini/antigravity/scratch/stride-running-crm`); it will be moved over later.
