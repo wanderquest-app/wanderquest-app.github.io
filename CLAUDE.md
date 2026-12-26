@@ -352,6 +352,16 @@ photo "rails" that scroll across the screen.
   back to Trips; `#/travel/go` = suggested route). `#/semester`, `#/semester#trips`, `?trip=` and `#/weekends` redirect.
   Passport semester card is short: the line, the thin term line, "Next free time" (→ Plan at Where to go). Booked reads
   "You marked it booked". Engine, trip store, migration and database are unchanged by the redesign.
+  **Refinement (Dec 26 2026, owner's "design refinement" brief):** one visual system for Trips (tint page, white
+  surfaces with one soft shadow `--tp-shadow`, no borders; radii hero 28 / card 20 / photo 16 / thumb 12; type: title,
+  section 1.375rem, item 1.0625rem, meta .9375rem slate). Every city photo goes through `photoHTML(c, cls, big)`: a `.ph`
+  frame, grey while loading, falls back to the city's next photos (`data-alts`, one global error listener), and shows the
+  city's name on a quiet tile if none load (never a coloured block). Plan hero: dates, "N days free · kind", one sentence why,
+  "Explore destinations". Coming up: 4 short rows with a date chip. Destination cards 4:3 (phone rail, 3-column grid
+  from 760px), wishlist cards square. My trips: status pill (Booked ink / Planned blue / Idea grey), horizontal cards on
+  phones, photo cards in 3 (tablet) or 4 (desktop) columns; "New trip" is a secondary button. My schedule: one "next step"
+  card (clashes > add classes, with why > confirm holidays), the calendar, then five closed groups (Semester details,
+  Weekly classes, Breaks and exams, Busy dates, Public holidays) that open one at a time (`plOpen`).
 - **Recap** (Dec 23 2026, `viewRecap()`, `#/recap/...`): made on the device from the journal each time (no copies
   stored). Periods: Since you arrived (default; "Your semester so far" / "Your trip so far"), This month, Last month,
   Pick dates. Shows places / cities / countries / photos, km between cities (as the crow flies, only from 50 km), a map
