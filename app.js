@@ -221,7 +221,8 @@
     const y = window.scrollY;
     if (onPassport()) viewJournal();
     else if (/^#\/home/.test(location.hash)) viewHome();
-    else if (/^#\/travel(\/|$)/.test(location.hash)) viewTravel(location.hash.split("/")[2]);
+    else if (TRIPS_HASH.test(location.hash)) viewTrips();
+    else if (/^#\/travel\//.test(location.hash)) { const a = location.hash.split("/")[2]; viewTravel(a === "go" ? "" : a); }
     else return;
     window.scrollTo(0, y);
   }
@@ -229,7 +230,8 @@
     const y = window.scrollY;
     if (onPassport()) viewJournal();
     else if (/^#\/home/.test(location.hash)) viewHome();
-    else if (/^#\/travel(\/|$)/.test(location.hash)) viewTravel(location.hash.split("/")[2]);
+    else if (TRIPS_HASH.test(location.hash)) viewTrips();
+    else if (/^#\/travel\//.test(location.hash)) { const a = location.hash.split("/")[2]; viewTravel(a === "go" ? "" : a); }
     else { const w = document.getElementById("city-tick"), m = location.hash.match(/^#\/city\/(.+)/); if (w && m && CITIES[m[1]]) w.innerHTML = cityTickHTML(CITIES[m[1]]); return; }
     window.scrollTo(0, y);
   }
@@ -455,10 +457,9 @@
     const pickTo = () => byKm(fromC, wish)[0] || byKm(fromC, Object.values(CITIES).filter(x => x.id !== fromC.id))[0];
     let toC = CITIES[toId] && toId !== fromC.id ? CITIES[toId] : pickTo();
     const suggested = !toId;
-    document.title = "Trips · WanderQuest";
+    document.title = `Getting to ${toC.name} · WanderQuest`;
     const swapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>';
     const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-    const hsT = homeSections(h || CITIES.paris);
     const near = Object.values(CITIES).filter(x => x.id !== fromC.id && x.id !== toC.id)
       .sort((x, y) => kmBetween(fromC, x) - kmBetween(fromC, y)).slice(0, 8);
     // One half of the postcard pair: the city's photo, its name, and a native select laid over a "Change" label.
@@ -475,21 +476,8 @@
 
     main.innerHTML = `
       <div class="v2 tpage3">
-        <header class="xhead">
-          <h1>Trips</h1>
-          <p class="xsub">Your weekends, trips with friends, the places you want to see, and how to get there.</p>
-        </header>
-        ${semesterCardHTML("trips")}
-        <div class="tsec">${tripListHTML(true)}</div>
-        ${user ? `<div class="tsec">${tripsSectionHTML()}</div>` : `
-        <a class="wk-card tfr-card" href="#/friends"><span class="wk-card-n">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
-        ${hsT.wishlist}
-        ${hsT.saved}
-        ${hsT.startList}
-        <section class="row t-getting">
-          <div class="row-h"><h2>Getting there</h2></div>
-          <p class="row-note">Compare trains, buses and flights. You book on each site.</p>
-        </section>
+        <header class="tp-head tp-head-back"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>How to get to ${esc(toC.name)}</h1>
+          <p class="xsub">Compare trains, buses and flights. You book on each site.</p></header>
         <section class="postcards" aria-label="Your trip">
           ${card(fromC, "from", "t-from", "From")}
           ${card(toC, "to", "t-to", "To")}
@@ -580,18 +568,9 @@
       paint(); paintList();
     };
     backIn.onchange = () => { travelBack = backIn.value; paint(); paintList(); };
-    $("#t-from").onchange = e => { if (!e.target.value) return; state.travelFrom = e.target.value; save(); go(`#/travel/${toC.id === e.target.value ? "" : toC.id}`); };
+    $("#t-from").onchange = e => { if (!e.target.value) return; state.travelFrom = e.target.value; save(); go(`#/travel/${toC.id === e.target.value ? "go" : toC.id}`); };
     $("#t-to").onchange = e => { if (e.target.value) go(`#/travel/${e.target.value}`); };
     $("#t-swap").onclick = () => { state.travelFrom = toC.id; save(); go(`#/travel/${fromC.id}`); };
-    // Trips with friends (needs an account): load friends and trips once, then draw again in place.
-    bindSemester(main);
-    bindTripList(main);
-    const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
-    main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
-    if (user && !social.tripsLoading && !social.tripsTried && (!social.loaded || !social.tripsLoaded)) {
-      social.tripsLoading = true; social.tripsTried = true; // once per visit, so a bad connection can't loop
-      loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (/^#\/travel/.test(location.hash)) redrawListPage(); });
-    } else if (!user && !cloudChecked) cloudReady.then(() => { if (user && /^#\/travel/.test(location.hash)) redrawListPage(); });
     paint();
   }
 
@@ -3598,7 +3577,45 @@
   }
   const weekendIdeas = () => windowIdeas({ kind: "weekend" }); // older callers
 
-  /* ----- The semester card (Passport and Trips) ----- */
+  /* ----- Shared pieces: the term line, the next free time ----- */
+  const WIN_LEN = w => `${w.fullDays} ${w.fullDays === 1 ? "day" : "days"}${w.leadDay ? ` + ${PL.WD[PL.dow(w.leadDay.date)]} afternoon` : ""}`;
+  const winWhy = w => w.reasons.filter(r => r !== "Weekend" && !/^Leave /.test(r));
+  function upcomingTrips(today) {
+    return myTrips().filter(t => t.status !== "idea" && t.start && (t.end || t.start) >= today).sort((a, b) => a.start.localeCompare(b.start));
+  }
+  // The whole term as one thin line: what's gone, free stretches ahead (blue), your trips (dark), today.
+  // It's a picture of the list beside it, so screen readers get one sentence instead.
+  function termStripHTML(d, small) {
+    const s = d.s, total = PL.diffDays(s.start, s.end) + 1; if (total < 2) return "";
+    const at = iso => Math.max(0, Math.min(100, PL.diffDays(s.start, iso) / total * 100));
+    const span = (a, b) => `left:${at(a).toFixed(2)}%;width:${Math.max(0.8, (PL.diffDays(a, b) + 1) / total * 100).toFixed(2)}%`;
+    const trips = upcomingTrips(s.start).filter(t => t.start <= s.end);
+    const months = [];
+    for (let m = dayFromIso(s.start.slice(0, 8) + "01"); isoD(m) <= s.end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1, 12)) {
+      const iso = isoD(m); if (at(iso) < 92 && (iso >= s.start || !months.length)) months.push([iso < s.start ? s.start : iso, m.toLocaleDateString(undefined, { month: "short" })]);
+    }
+    const todayIn = d.today >= s.start && d.today <= s.end;
+    const label = `${d.windows.length} free ${d.windows.length === 1 ? "stretch" : "stretches"} and ${trips.length} ${trips.length === 1 ? "trip" : "trips"} between ${fmtDay(s.start, { day: "numeric", month: "long" })} and ${fmtDay(s.end, { day: "numeric", month: "long" })}`;
+    return `<div class="tl${small ? " tl-s" : ""}">
+      <div class="tl-bar" role="img" aria-label="${esc(label)}">
+        ${todayIn ? `<i class="tl-gone" style="width:${at(d.today).toFixed(2)}%"></i>` : d.today > s.end ? `<i class="tl-gone" style="width:100%"></i>` : ""}
+        ${d.windows.map(w => `<i class="tl-free${w.sure ? "" : " tl-maybe"}" style="${span(w.firstFree, w.end)}"></i>`).join("")}
+        ${trips.map(t => `<i class="tl-trip" style="${span(t.start < s.start ? s.start : t.start, (t.end || t.start) > s.end ? s.end : (t.end || t.start))}"></i>`).join("")}
+        ${todayIn ? `<b class="tl-now" style="left:${at(d.today).toFixed(2)}%"></b>` : ""}
+      </div>
+      ${small ? "" : `<div class="tl-months" aria-hidden="true">${months.map(([iso, m]) => `<span style="left:${at(iso).toFixed(2)}%">${esc(m)}</span>`).join("")}</div>`}
+      <p class="tl-key" aria-hidden="true"><span><i class="tl-free"></i>Free to travel</span><span><i class="tl-trip"></i>Your trips</span>${todayIn ? `<span><i class="tl-nowkey"></i>Today</span>` : ""}</p>
+    </div>`;
+  }
+  // "Week 6 of 20 in Barcelona" and how much is left: the one line that says where you are.
+  function termLineHTML(d) {
+    const sm = d.sum, word = isTraveller() ? "trip" : "semester", base = d.base ? ` in ${esc(d.base.name)}` : "";
+    if (sm.state === "before") return `<p class="tp-line"><b>Your ${word} starts in ${sm.startsIn} ${sm.startsIn === 1 ? "day" : "days"}</b><span>${esc(rangeText(d.s.start, d.s.end))}</span></p>`;
+    if (sm.state === "after") return `<p class="tp-line"><b>Your ${word} is over</b><span>${esc(rangeText(d.s.start, d.s.end))}</span></p>`;
+    return `<p class="tp-line"><b>${word === "trip" ? `Day ${sm.dayNo} of ${sm.total}` : `Week ${sm.week} of ${sm.weeks}`}${base}</b><span>${word === "trip" ? `${sm.daysLeft} ${sm.daysLeft === 1 ? "day" : "days"} left` : `${sm.weeksLeft} ${sm.weeksLeft === 1 ? "week" : "weeks"} left, until ${esc(fmtDay(d.s.end, { day: "numeric", month: "short" }))}`}</span></p>`;
+  }
+
+  /* ----- The semester card (Passport): where you are, and the next free time. The planning is on Trips. ----- */
   function semesterCardHTML(where) {
     const p = state.profile || {}; if (!p.city) return "";
     const word = isTraveller() ? "trip" : "semester";
@@ -3611,176 +3628,365 @@
           <label>${word === "trip" ? "Trip ends" : "Term ends"}<input type="date" name="b" required></label>
           <button class="btn primary" type="submit">Save</button></form>
       </section>`;
-    const d = plannerData(), sm = d.sum, fmt = iso => fmtDay(iso, { day: "numeric", month: "short" });
-    if (sm.state === "before") return `<section class="sem"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
-        <p class="sem-big">Starts in ${sm.startsIn} ${sm.startsIn === 1 ? "day" : "days"}</p>
-        <p class="sem-sub">${esc(fmt(r.start))} – ${esc(fmt(r.end))} · ${d.windows.length} ${d.windows.length === 1 ? "travel window" : "travel windows"}</p>
-        <a class="btn primary block" href="#/semester">Open your semester planner</a></section>`;
-    if (sm.state === "after") return `<section class="sem sem-done"><div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
+    const d = plannerData(), sm = d.sum;
+    if (sm.state === "after") return `<section class="sem sem-done"><div class="sem-top"><h2>Your ${word}</h2></div>
         <p class="sem-big">${-PL.diffDays(d.today, r.end) <= 1 ? "Just finished" : `Finished ${-PL.diffDays(d.today, r.end)} days ago`}</p>
-        <p class="sem-sub">${esc(fmt(r.start))} – ${esc(fmt(r.end))}</p>
+        <p class="sem-sub">${esc(rangeText(r.start, r.end))}</p>
         <a class="btn primary block" href="#/recap/c${r.start.replace(/-/g, "")}-${r.end.replace(/-/g, "")}">See your ${word} recap</a></section>`;
-    const next = d.windows[0], pct = Math.min(100, Math.round(sm.dayNo / sm.total * 100));
-    const nextTrip = myTrips().filter(t => t.status !== "idea" && t.start && (t.end || t.start) >= d.today).sort((a, b) => a.start.localeCompare(b.start))[0];
+    const next = d.windows[0], trip = upcomingTrips(d.today)[0];
     return `<section class="sem sem-now">
-        <div class="sem-l">
-        <div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/semester">Planner</a></div>
-        <p class="sem-big">${word === "trip" ? `Day ${sm.dayNo} of ${sm.total}` : `Week ${sm.week} of ${sm.weeks}`}</p>
-        <div class="sem-bar" role="img" aria-label="${pct}% of your ${word} done"><i style="width:${pct}%"></i></div>
-        <p class="sem-sub">${sm.daysLeft} ${sm.daysLeft === 1 ? "day" : "days"} left · until ${esc(fmt(r.end))}</p>
-        </div><div class="sem-r">
-        <div class="sem-stats">
-          <div><b>${sm.weeksLeft}</b><span>${sm.weeksLeft === 1 ? "week" : "weeks"} left</span></div>
-          <div><b>${d.windows.length}</b><span>free ${d.windows.length === 1 ? "window" : "windows"}</span></div>
-          <div><b>${sm.plannedTrips}</b><span>${sm.plannedTrips === 1 ? "trip" : "trips"} planned</span></div></div>
-        ${next ? `<button class="sem-next sem-free" data-semwin="${next.start}">
-          <small>Next free · ${esc(WIN_WORD[next.kind])}${next.sure ? "" : ", probably"}</small>
-          <b>${esc(rangeText(next.start, next.end))}</b>
-          <span>${esc(next.reasons[0] || "")}</span>
-        </button>` : nextTrip ? `<a class="sem-next sem-plan" href="${tripHref(nextTrip)}"><small>Next trip</small><b>${esc(nextTrip.title)}</b><span>${esc(rangeText(nextTrip.start, nextTrip.end))}</span></a>` : ""}
-        <a class="btn line block" href="#/semester">Open your semester planner</a>
-      </div></section>`;
+        <div class="sem-top"><h2>Your ${word}</h2><a class="sem-edit" href="#/travel">Plan trips</a></div>
+        ${termLineHTML(d)}
+        ${termStripHTML(d, true)}
+        ${next ? `<button class="sem-next" data-semwin="${next.start}"><small>Next free time${next.sure ? "" : ", probably"}</small><b>${esc(rangeText(next.start, next.end))}</b><span>${esc(WIN_LEN(next))}</span></button>`
+          : trip ? `<a class="sem-next" href="${tripHref(trip)}"><small>Next trip</small><b>${esc(trip.title)}</b><span>${esc(rangeText(trip.start, trip.end))}</span></a>` : ""}
+      </section>`;
   }
   function bindSemester(root) {
     root.querySelectorAll("[data-semform]").forEach(f => f.onsubmit = e => {
       e.preventDefault();
       const a = f.elements.a.value, b = f.elements.b.value;
       if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; }
-      setSchedule({ start: a, end: b }); redrawListPage(); toast("Saved. Your semester planner is ready.");
+      setSchedule({ start: a, end: b }); redrawListPage(); toast("Saved. Your free weekends are on Trips.");
     });
-    root.querySelectorAll("[data-semwin]").forEach(btn => btn.onclick = () => { const w = plannerData().windows.find(x => x.start === btn.dataset.semwin); if (w) openWindowSheet(w); });
+    root.querySelectorAll("[data-semwin]").forEach(btn => btn.onclick = () => { plPick = btn.dataset.semwin; go("#/travel"); setTimeout(() => scrollToWhere(), 50); });
   }
 
-  /* ----- The planner page: #/semester ----- */
-  let plShowAllWins = false;
-  function viewSemester() {
+  /* ----- Trips: three sections, one tab. #/travel = Plan, #/travel/trips = My trips, #/travel/schedule = My schedule.
+     #/travel/<city> is Getting there (viewTravel). #/semester… and #/weekends still work (they redirect). ----- */
+  let plPick = "", plShowAll = false, plPastOpen = false, plCalMonth = "";
+  const TRIP_SECTIONS = [["plan", "Plan", "#/travel"], ["trips", "My trips", "#/travel/trips"], ["schedule", "My schedule", "#/travel/schedule"]];
+  function tripsSection() { const a = (location.hash.split("/")[2] || "").split(/[?#]/)[0]; return a === "trips" || a === "schedule" ? a : "plan"; }
+  function tripsHeadHTML(cur) {
+    return `<header class="tp-head"><h1>Trips</h1></header>
+      <nav class="tp-nav" aria-label="Trips">${TRIP_SECTIONS.map(([k, l, href]) => `<a href="${href}"${k === cur ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
+  }
+  function viewTrips(section) {
     setTab("travel");
-    const word = isTraveller() ? "trip" : "semester";
-    document.title = `Your ${word} · WanderQuest`;
-    if (user && !social.tripsLoaded && !social.tripsLoading) { social.tripsLoading = true; loadTrips().then(() => { social.tripsLoading = false; if (/^#\/semester/.test(location.hash)) viewSemester(); }); }
-    const r = termRange();
+    section = section || tripsSection();
+    document.title = `${section === "trips" ? "My trips" : section === "schedule" ? "My schedule" : "Trips"} · WanderQuest`;
+    if (user && !social.tripsLoaded && !social.tripsLoading) { social.tripsLoading = true; loadSocial().then(() => loadTrips()).then(() => { social.tripsLoading = false; if (/^#\/travel(\/(trips|schedule))?([?#].*)?$/.test(location.hash)) viewTrips(); }); }
+    else if (!user && !cloudChecked) cloudReady.then(() => { if (user && /^#\/travel(\/(trips|schedule))?([?#].*)?$/.test(location.hash)) viewTrips(); });
+    if (section === "trips") viewMyTrips(); else if (section === "schedule") viewSchedule(); else viewPlan();
+    const tid = (location.hash.match(/[?&]trip=([\w-]+)/) || [])[1];
+    if (tid && !viewTrips.opened) { viewTrips.opened = tid; const t = myTrips().find(x => x.id === tid); if (t) setTimeout(() => openTripEditor(t), 0); }
+    if (!tid) viewTrips.opened = "";
+  }
+  const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  function scrollToWhere() { const el = $("#tp-where"); if (el) { el.scrollIntoView({ behavior: smooth(), block: "start" }); const h = el.querySelector("h2"); if (h) h.focus({ preventScroll: true }); } }
+
+  /* Plan: where you are, the next free time (big, with a photo), what's coming, and where you could go. */
+  function viewPlan() {
+    const r = termRange(), word = isTraveller() ? "trip" : "semester";
     if (!r) {
-      main.innerHTML = `<div class="v2 rpage pl"><header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your ${word}</h1>
-        <p>Add your ${word === "trip" ? "trip" : "term"} dates to start. Everything else (classes, breaks, exams) can come later.</p></header>
-        <div class="rtools"><form class="recap-dates" id="pl-first"><label>Starts<input type="date" id="pl-a" required></label><label>Ends<input type="date" id="pl-b" required></label><button class="btn primary" type="submit">Save</button></form></div>
-        ${tripListHTML()}</div>`;
-      $("#pl-first").onsubmit = e => { e.preventDefault(); const a = $("#pl-a").value, b = $("#pl-b").value; if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; } setSchedule({ start: a, end: b }); viewSemester(); };
-      bindTripList(main);
+      const ideas = windowIdeas(null, 6);
+      main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("plan")}
+        <section class="tp-ask">
+          <h2>When are you free to travel?</h2>
+          <p>Add your ${word === "trip" ? "trip" : "term"} dates. WanderQuest finds every free weekend and break, with ideas for each.</p>
+          <form class="tp-ask-f" id="pl-first"><label>Starts<input type="date" id="pl-a" required></label><label>Ends<input type="date" id="pl-b" required></label><button class="btn primary" type="submit">Save dates</button></form>
+        </section>
+        ${whereHTML(null, ideas)}
+      </div>`;
+      $("#pl-first").onsubmit = e => { e.preventDefault(); const a = $("#pl-a").value, b = $("#pl-b").value; if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; } setSchedule({ start: a, end: b }); viewTrips(); };
+      bindPlan(null);
       return;
     }
-    const d = plannerData(), sm = d.sum, s = d.s;
-    const wins = plShowAllWins ? d.windows : d.windows.slice(0, 6);
-    const attention = [];
-    if (!isTraveller() && !s.classesKnown) attention.push(`<button class="pl-att" data-plopen="classes"><b>Add your weekly classes</b><span>Until you do, weekdays show as “not known” and only weekends and holidays count as free.</span></button>`);
-    if (sm.conflicts) attention.push(`<button class="pl-att pl-att-warn" data-plopen="conflicts"><b>${sm.conflicts} ${sm.conflicts === 1 ? "clash" : "clashes"} to look at</b><span>${esc(firstConflictText(d.days, d.today))}</span></button>`);
-    if (sm.unconfirmedHolidays) attention.push(`<button class="pl-att" data-plopen="holidays"><b>${sm.unconfirmedHolidays} public ${sm.unconfirmedHolidays === 1 ? "holiday" : "holidays"} to confirm</b><span>Universities sometimes teach on holidays. Tell us which ones yours closes.</span></button>`);
-    const mig = migrationNoteHTML();
-    main.innerHTML = `
-      <div class="v2 rpage pl">
-        <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your ${word}</h1>
-          <p>${esc(rangeText(r.start, r.end))}${d.base ? ` · ${esc(d.base.name)} time` : ""}</p></header>
-        ${mig}
-        <section class="pl-over" aria-label="Overview">
-          <div><b>${sm.state === "before" ? sm.startsIn : sm.weeksLeft}</b><span>${sm.state === "before" ? (sm.startsIn === 1 ? "day to go" : "days to go") : sm.weeksLeft === 1 ? "week left" : "weeks left"}</span></div>
-          <div><b>${d.windows.length}</b><span>free ${d.windows.length === 1 ? "window" : "windows"}</span></div>
-          <div><b>${sm.plannedTrips}</b><span>${sm.plannedTrips === 1 ? "trip planned" : "trips planned"}</span></div>
-          <div><b>${sm.nextBreak ? esc(fmtDay(sm.nextBreak.from, { day: "numeric", month: "short" })) : "–"}</b><span>${sm.nextBreak ? esc(sm.nextBreak.label || "Next break") : "No break entered"}</span></div>
-        </section>
-        ${attention.length ? `<div class="pl-atts">${attention.join("")}</div>` : ""}
-        <section class="pl-sec" aria-labelledby="pl-tl-h">
-          <div class="pl-h"><h2 id="pl-tl-h">Your ${word}, day by day</h2><button class="link-btn" id="pl-legend-btn" aria-expanded="false" aria-controls="pl-legend">What the colours mean</button></div>
-          <div class="pl-legend" id="pl-legend" hidden>${["free", "partial", "holiday", "break", "class", "unknown", "exam", "busy", "planned", "booked"].map(k => `<span><i class="pl-d pl-${k}" aria-hidden="true"></i>${DAY_WORD[k]}</span>`).join("")}<span><i class="pl-d pl-free pl-clash" aria-hidden="true"></i>Clash</span></div>
-          ${timelineHTML(d)}
-        </section>
-        <section class="pl-sec" aria-labelledby="pl-w-h">
-          <div class="pl-h"><h2 id="pl-w-h">When you're free to travel</h2></div>
-          ${d.windows.length ? `<ol class="pl-wins">${wins.map(w => windowRowHTML(w)).join("")}</ol>
-            ${d.windows.length > 6 ? `<button class="btn line" id="pl-allwins">${plShowAllWins ? "Show fewer" : `Show all ${d.windows.length}`}</button>` : ""}`
-          : `<p class="row-note">${sm.state === "after" ? "This term is over." : "No free stretch of two days or more is left in these dates."}</p>`}
-        </section>
-        ${tripListHTML()}
-        ${scheduleSectionHTML(d)}
-      </div>`;
-    bindSemesterPage(d);
-  }
-  // #/semester#trips scrolls to the trip list; #/semester?trip=<id> opens that trip.
-  function semesterDeepLink(h) {
-    const tid = (h.match(/[?&]trip=([\w-]+)/) || [])[1];
-    if (tid) { const t = myTrips().find(x => x.id === tid); if (t) setTimeout(() => openTripEditor(t), 0); }
-    if (/#trips$/.test(h)) setTimeout(() => { const el = $("#trips"); if (el) el.scrollIntoView({ block: "start" }); }, 0);
-  }
-  function firstConflictText(days, today) { const x = days.find(dd => dd.date >= today && dd.conflicts.length); return x ? `${fmtDay(x.date)}: ${x.conflicts[0].text}` : ""; }
-  function windowRowHTML(w) {
-    return `<li><button class="pl-win${w.sure ? "" : " pl-maybe"}" data-plwin="${w.start}">
-      <span class="pl-win-d"><b>${esc(rangeText(w.start, w.end))}</b><small>${esc(WIN_WORD[w.kind])} · ${w.fullDays} ${w.fullDays === 1 ? "day" : "days"}${w.leadDay ? ` + ${esc(PL.WD[PL.dow(w.leadDay.date)])} afternoon` : ""}</small></span>
-      <span class="pl-win-r">${w.sure ? "" : `<em>Probably free</em>`}${esc(w.reasons.filter(r => r !== "Weekend").slice(0, 2).join(" · "))}</span>
-    </button></li>`;
-  }
-  function timelineHTML(d) {
-    const wk = PL.weeks(d.days), head = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    return `<div class="pl-tl" id="pl-tl" tabindex="-1">
-      <div class="pl-row pl-head" aria-hidden="true"><span></span>${head.map(x => `<span>${x.slice(0, 1)}<span class="pl-full">${x.slice(1)}</span></span>`).join("")}</div>
-      ${wk.map(w => `<div class="pl-row${w.days.some(x => x && x.today) ? " pl-thisweek" : ""}"><span class="pl-wk">${esc(fmtDay(w.monday, { day: "numeric", month: "short" }))}</span>${w.days.map(x => x ? dayCellHTML(x) : `<span class="pl-d pl-none" aria-hidden="true"></span>`).join("")}</div>`).join("")}
+    const d = plannerData(), sm = d.sum;
+    const hero = sm.state !== "after" ? d.windows[0] : null;
+    const pick = d.windows.find(w => w.start === plPick) || hero;
+    const ideas = windowIdeas(pick || null, 6);
+    main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("plan")}
+      ${migrationNoteHTML()}
+      <section class="tp-term" aria-label="Your ${word}">${termLineHTML(d)}${termStripHTML(d)}</section>
+      ${planNoteHTML(d)}
+      <div class="tp-top">
+        ${hero ? heroHTML(hero, windowIdeas(hero, 1)[0]) : sm.state === "after" ? `<section class="tp-quiet"><h2>That was your ${word}</h2><p>${esc(rangeText(r.start, r.end))}</p><a class="btn primary" href="#/recap/c${r.start.replace(/-/g, "")}-${r.end.replace(/-/g, "")}">See your ${word} recap</a></section>`
+          : `<section class="tp-quiet"><h2>No free stretch left</h2><p>There are no two free days in a row before ${esc(fmtDay(r.end, { day: "numeric", month: "long" }))}.${!isTraveller() && !d.s.classesKnown ? " Add your classes: free weekdays could open some up." : ""}</p></section>`}
+        ${comingHTML(d, hero)}
+      </div>
+      ${whereHTML(pick, ideas)}
     </div>`;
+    bindPlan(d);
   }
-  function dayLabel(x) {
-    const st = x.reservedBy ? DAY_WORD[x.status] : x.kind === "holiday" && !x.sure ? "Public holiday, probably free" : DAY_WORD[x.kind];
-    return `${fmtDay(x.date, { weekday: "long", day: "numeric", month: "long" })}: ${st}${x.why[0] ? ". " + x.why[0] : ""}${x.conflicts.length ? `. Clash: ${x.conflicts[0].text}` : ""}`;
+  // One quiet line for the one thing that needs doing, most important first. The details live in My schedule.
+  function planNoteHTML(d) {
+    const sm = d.sum;
+    let msg = "", act = "";
+    const cg = clashGroups(d);
+    if (cg.length) { msg = cg.length === 1 ? `Clash: ${cg[0].text} (${rangeText(cg[0].from, cg[0].to)}).` : `${cg.length} clashes in your plans. The first: ${cg[0].text} (${rangeText(cg[0].from, cg[0].to)}).`; act = `<a href="#/travel/schedule">Review</a>`; }
+    else if (!isTraveller() && !d.s.classesKnown && sm.state !== "after") { msg = "Only weekends and holidays count as free until you add your classes."; act = `<button class="link-btn" data-plopen="classes">Add classes</button>`; }
+    else if (sm.unconfirmedHolidays && sm.state !== "after") { msg = `${sm.unconfirmedHolidays} public ${sm.unconfirmedHolidays === 1 ? "holiday" : "holidays"} to confirm with your university.`; act = `<button class="link-btn" data-plopen="holidays">Confirm</button>`; }
+    return msg ? `<p class="tp-note${cg.length ? " tp-note-warn" : ""}" role="status"><span>${esc(msg)}</span>${act}</p>` : "";
   }
-  function dayCellHTML(x) {
-    const k = x.reservedBy ? x.status : x.kind;
-    return `<button class="pl-d pl-${k}${x.past ? " pl-past" : ""}${x.today ? " pl-today" : ""}${x.conflicts.length ? " pl-clash" : ""}${x.kind === "holiday" && !x.sure ? " pl-maybe" : ""}" data-plday="${x.date}" aria-label="${esc(dayLabel(x))}"><span aria-hidden="true">${dayFromIso(x.date).getDate()}</span></button>`;
+  function heroHTML(w, idea) {
+    const c = idea ? idea.c : baseCity(), why = winWhy(w);
+    return `<section class="tp-hero" style="--acc:${c.accent}" aria-labelledby="tp-hero-h">
+      <img src="${esc(bigPhoto(cityPhoto(c)))}" alt="">
+      <div class="tp-hero-t">
+        <p class="tp-hero-k">Your next free time${w.sure ? "" : ", probably"}</p>
+        <h2 id="tp-hero-h">${esc(rangeText(w.start, w.end))}</h2>
+        <p class="tp-hero-why">${w.fullDays} days free${w.leadDay ? `, from ${esc(PL.WD[PL.dow(w.leadDay.date)])} at ${esc(w.leadDay.freeFrom)}` : ""}${why.length ? `. ${esc(why[0])}` : ""}</p>
+        <button class="btn tp-hero-btn" data-plwhere="${w.start}">Where to go</button>
+      </div>
+      ${idea ? `<p class="tp-hero-cap">In the photo: ${esc(idea.c.name)}, ${idea.km.toLocaleString()} km away</p>` : ""}
+    </section>`;
   }
-  function scheduleSectionHTML(d) {
-    const s = d.s, wd = n => PL.WD[n].slice(0, 3);
-    const hols = d.days.filter(x => x.holiday && !x.weekend && x.date >= d.today);
-    const blocks = s.blocks.slice().sort((a, b) => a.from.localeCompare(b.from));
-    return `<section class="pl-sec pl-sched" aria-labelledby="pl-s-h" id="pl-sched">
-      <div class="pl-h"><h2 id="pl-s-h">Your schedule</h2></div>
-      <p class="fhint">Only you see this. It always counts for more than public holidays.</p>
-      <div class="pl-cards">
-        <div class="fcard pl-card"><h3>Dates</h3><p>${esc(rangeText(s.start, s.end))}</p><p class="fhint">Base city: ${d.base ? esc(d.base.name) : "–"} (its time zone is used for every day)</p><button class="btn line" data-plopen="term">Change</button></div>
-        ${isTraveller() ? "" : `<div class="fcard pl-card"><h3>Weekly classes</h3>
-          ${s.classes.length ? `<ul class="pl-list">${s.classes.map(c => `<li>${esc(c.days.map(wd).join(", "))} · ${esc(c.start)}–${esc(c.end)}${c.label ? ` · ${esc(c.label)}` : ""}</li>`).join("")}</ul>` : `<p>${s.classesKnown ? "No regular classes." : "Not added yet."}</p>`}
-          <p class="fhint">You can leave for a trip after classes that end by ${esc(s.leaveAfter)}.</p>
-          <button class="btn line" data-plopen="classes">${s.classes.length || s.classesKnown ? "Change" : "Add classes"}</button></div>`}
-        <div class="fcard pl-card"><h3>Breaks, exams and busy dates</h3>
-          ${blocks.length ? `<ul class="pl-list">${blocks.map(b => `<li><button class="link-btn" data-plblock="${esc(b.id)}">${esc(PL.BLOCK_WORD[b.kind])}: ${esc(b.label || PL.BLOCK_WORD[b.kind])} · ${esc(rangeText(b.from, b.to))}</button></li>`).join("")}</ul>` : `<p>None yet. Add your university's breaks and exam weeks: no website knows them.</p>`}
-          <div class="pl-btns"><button class="btn line" data-plnewblock="break">Add a break</button><button class="btn line" data-plnewblock="exam">Add exams</button><button class="btn line" data-plnewblock="busy">Add a busy date</button></div></div>
-        <div class="fcard pl-card" id="pl-hols"><h3>Public holidays${d.base ? ` in ${esc(d.base.name)}` : ""}</h3>
-          ${hols.length ? `<ul class="pl-list pl-hols">${hols.map(x => `<li><span><b>${esc(fmtDay(x.date))}</b> ${esc(x.holiday.name)}${x.holiday.lunar ? " <small>(set by the moon, may move by a day)</small>" : ""}</span>
-            <span class="pl-seg" role="group" aria-label="Is your university closed on ${esc(fmtDay(x.date))}?">
-              <button data-plhol="${x.date}" data-v="closed" aria-pressed="${x.holidayAnswer === "closed"}">Closed</button>
-              <button data-plhol="${x.date}" data-v="classes" aria-pressed="${x.holidayAnswer === "classes"}">Classes</button></span></li>`).join("")}</ul>
-            <p class="fhint">A public holiday isn't always a day off at university. Until you answer, it counts as “probably free”.</p>` : `<p>No more weekday holidays this term.</p>`}
-          <p class="fhint">Holiday data: date-holidays, CC BY-SA (Settings → Photo and data credits).</p></div>
-      </div></section>`;
+  // Coming up: the next free stretches and your trips, in date order. A few at first; the rest one tap away.
+  function comingHTML(d, hero) {
+    const items = [
+      ...d.windows.filter(w => w !== hero).map(w => ({ at: w.start, w })),
+      ...upcomingTrips(d.today).map(t => ({ at: t.start, t })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    if (!items.length) return `<section class="tp-coming"><h2>Coming up</h2><p class="tp-empty">Nothing else this ${isTraveller() ? "trip" : "term"}. Free stretches and trips you plan show here.</p></section>`;
+    const shown = plShowAll ? items : items.slice(0, 5);
+    return `<section class="tp-coming" aria-labelledby="tp-c-h">
+      <h2 id="tp-c-h">Coming up</h2>
+      <ul class="tp-list">${shown.map(x => x.w ? `<li><button class="tp-row" data-plwin="${x.w.start}" aria-pressed="${x.w.start === plPick}">
+          <span class="tp-row-d"><b>${esc(rangeText(x.w.start, x.w.end))}</b><small>${esc(WIN_WORD[x.w.kind])}${x.w.sure ? "" : ", probably free"}${winWhy(x.w)[0] ? `. ${esc(winWhy(x.w)[0])}` : ""}</small></span>
+          <span class="tp-row-n">${x.w.fullDays} ${x.w.fullDays === 1 ? "day" : "days"}</span></button></li>`
+        : `<li><button class="tp-row tp-row-trip" data-trip="${esc(x.t.id)}">
+          <span class="tp-row-d"><b>${esc(x.t.title)}</b><small>${esc(rangeText(x.t.start, x.t.end))}. ${x.t.status === "booked" ? "Booked" : "Planned"}</small></span>
+          <span class="tp-thumb" style="--acc:${CITIES[x.t.city].accent}"><img src="${esc(cityPhoto(CITIES[x.t.city]))}" alt="" loading="lazy"></span></button></li>`).join("")}</ul>
+      ${items.length > 5 ? `<button class="link-btn tp-more" id="pl-allwins" aria-expanded="${plShowAll}">${plShowAll ? "Show fewer" : `Show all ${items.length}`}</button>` : ""}
+    </section>`;
   }
-  function bindSemesterPage(d) {
-    const lb = $("#pl-legend-btn"); if (lb) lb.onclick = () => { const l = $("#pl-legend"); l.hidden = !l.hidden; lb.setAttribute("aria-expanded", String(!l.hidden)); };
-    main.querySelectorAll("[data-plday]").forEach(b => b.onclick = () => openDaySheet(b.dataset.plday));
-    main.querySelectorAll("[data-plwin]").forEach(b => b.onclick = () => { const w = plannerData().windows.find(x => x.start === b.dataset.plwin); if (w) openWindowSheet(w); });
-    const all = $("#pl-allwins"); if (all) all.onclick = () => { plShowAllWins = !plShowAllWins; viewSemester(); };
+  // Where to go: photo cards for one free stretch. Your wishlist first, then cities you haven't been to, within reach.
+  function whereHTML(w, ideas) {
+    const reach = REACH_KM[w ? w.kind : "weekend"];
+    const intro = w ? `For ${rangeText(w.start, w.end)}: ${ideas.some(x => x.wish) ? "your wishlist first, then" : ""} cities you haven't been to${reach === Infinity ? "" : `, within ${reach.toLocaleString()} km`}.`
+      : `Ideas for a weekend: ${ideas.some(x => x.wish) ? "your wishlist first, then" : ""} cities you haven't been to, within ${reach.toLocaleString()} km.`;
+    return `<section class="tp-where" id="tp-where" aria-labelledby="tp-w-h">
+      <div class="tp-where-h"><h2 id="tp-w-h" tabindex="-1">Where to go</h2><p>${esc(intro.replace(":  ", ": "))}</p></div>
+      ${ideas.length ? `<div class="tp-dests">${ideas.map(x => `<button class="tp-dest" data-dest="${x.c.id}" style="--acc:${x.c.accent}">
+          <span class="tp-dest-img"><img src="${esc(cityPhoto(x.c))}" alt="" loading="lazy"></span>
+          <span class="tp-dest-t"><b>${esc(x.c.name)}</b><small>${esc(x.wish ? "On your wishlist" : x.newCo ? `New country: ${x.c.country}` : x.c.country)}, ${x.km.toLocaleString()} km</small></span>
+        </button>`).join("")}</div>
+        <p class="tp-fine">Distances are straight lines. Check real journey times under How to get there.</p>`
+      : `<p class="tp-empty">No new cities within reach for these days. Heart cities in <a href="#/explore">Explore</a> to see them here.</p>`}
+    </section>`;
+  }
+  function bindPlan(d) {
+    main.querySelectorAll("[data-plwhere]").forEach(b => b.onclick = () => { plPick = b.dataset.plwhere; redrawWhere(); scrollToWhere(); });
+    main.querySelectorAll("[data-plwin]").forEach(b => b.onclick = () => { plPick = b.dataset.plwin; redrawWhere(); main.querySelectorAll("[data-plwin]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.plwin === plPick))); scrollToWhere(); });
+    const all = $("#pl-allwins"); if (all) all.onclick = () => { plShowAll = !plShowAll; viewTrips("plan"); const a = $("#pl-allwins"); if (a) a.focus(); };
+    bindWhere();
+    bindPlanOpen();
+    bindTripList(main);
+    const mn = $("#pl-mig-ok"); if (mn) mn.onclick = () => { const m = state.migrations && state.migrations.weekendPlans; if (m) { m.seen = true; save(); } const n = $("#pl-mig"); if (n) n.remove(); };
+    const md = $("#pl-mig-more"); if (md) md.onclick = openMigrationReport;
+  }
+  function bindPlanOpen() {
     main.querySelectorAll("[data-plopen]").forEach(b => b.onclick = () => {
       const k = b.dataset.plopen;
-      if (k === "term") openTermEditor(); else if (k === "classes") openClassesEditor();
-      else if (k === "holidays") { const h = $("#pl-hols"); if (h) { h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); const f = h.querySelector("button"); if (f) f.focus({ preventScroll: true }); } }
-      else if (k === "conflicts") { const x = plannerData().days.find(dd => dd.date >= d.today && dd.conflicts.length); if (x) openDaySheet(x.date); }
+      if (k === "term") openTermEditor(); else if (k === "classes") openClassesEditor(); else if (k === "holidays") openHolidaysSheet();
+    });
+  }
+  function redrawWhere() {
+    const d = plannerData(), w = d.windows.find(x => x.start === plPick) || d.windows[0] || null, el = $("#tp-where");
+    if (!el) return;
+    el.outerHTML = whereHTML(w, windowIdeas(w, 6));
+    bindWhere();
+  }
+  function bindWhere() {
+    main.querySelectorAll("[data-dest]").forEach(b => b.onclick = () => {
+      const d = termRange() ? plannerData() : null, w = d ? (d.windows.find(x => x.start === plPick) || (d.sum.state !== "after" ? d.windows[0] : null)) : null;
+      openDestSheet(b.dataset.dest, w);
+    });
+  }
+  // One destination for one free stretch: why it fits, then plan it, see how to get there, or read about the city.
+  function openDestSheet(cityId, w) {
+    const c = CITIES[cityId], base = baseCity(); if (!c) return;
+    const wish = state.wishCities.includes(c.id), co = DATA.countries.find(x => x.cities.includes(c.id)) || {};
+    const fits = [
+      wish ? "It's on your wishlist" : "",
+      !visitedCountries().has(co.id) ? `A new country for you: ${c.country}` : "",
+      base ? `${kmBetween(base, c).toLocaleString()} km from ${base.name}, as the crow flies` : "",
+      w && w.kind === "weekend" && base && kmBetween(base, c) > 500 ? "Far for a weekend: check the journey time first" : "",
+    ].filter(Boolean);
+    const pre = w ? { start: w.leadDay ? w.leadDay.date : w.firstFree, end: w.end } : {};
+    openSheet(`
+      <div class="ds-photo" style="--acc:${c.accent}"><img src="${esc(bigPhoto(cityPhoto(c)))}" alt=""></div>
+      <h2 id="sheet-title" tabindex="-1">${c.flag} ${esc(c.name)}</h2>
+      ${w ? `<p class="sheet-sub">${esc(rangeText(w.start, w.end))}, ${esc(WIN_LEN(w))}</p>` : ""}
+      <ul class="pl-why">${fits.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
+      <div class="stack" style="margin-top:14px">
+        <button class="btn primary block" id="ds-plan">${w ? "Plan this trip" : "Save as a trip idea"}</button>
+        <a class="btn line block" href="#/travel/${c.id}">How to get there</a>
+        ${user ? `<button class="btn line block" id="ds-friends">Plan it with friends</button>` : ""}
+        <a class="btn line block" href="#/city/${c.id}">About ${esc(c.name)}</a>
+      </div>`, body => {
+      $("#ds-plan", body).onclick = () => { closeSheet(); openTripEditor(null, Object.assign({ city: c.id }, pre)); };
+      const f = $("#ds-friends", body); if (f) f.onclick = () => { closeSheet(); openTripCreator(Object.assign({ city: c.id }, pre)); };
+    });
+  }
+
+  /* My trips: what's coming, ideas, and (folded away) what's done. Planning with friends and saved places at the end. */
+  function viewMyTrips() {
+    const today = plToday(), all = myTrips();
+    const upcoming = all.filter(t => t.status !== "idea" && (!t.start || (t.end || t.start) >= today)).sort((a, b) => (a.start || "9").localeCompare(b.start || "9"));
+    const ideas = all.filter(t => t.status === "idea" && (!t.start || (t.end || t.start) >= today));
+    const past = all.filter(t => t.start && (t.end || t.start) < today).sort((a, b) => b.start.localeCompare(a.start));
+    const hs = homeSections(homeCity() || CITIES.paris);
+    main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("trips")}
+      <section class="tp-sec" aria-labelledby="tp-up-h" id="trips">
+        <div class="tp-sec-h"><h2 id="tp-up-h">Coming up</h2><button class="btn primary" data-newtrip>${ICON.plus} New trip</button></div>
+        ${upcoming.length ? `<div class="tp-trips">${upcoming.map(tripRowHTML).join("")}</div>`
+          : `<p class="tp-empty">Nothing planned yet. <a href="#/travel">See when you're free</a> and pick a place.</p>`}
+      </section>
+      <section class="tp-sec" aria-labelledby="tp-id-h">
+        <div class="tp-sec-h"><h2 id="tp-id-h">Ideas</h2></div>
+        ${ideas.length ? `<div class="tp-trips">${ideas.map(tripRowHTML).join("")}</div>` : `<p class="tp-empty">Ideas don't hold any days. Save one for a place you'd like to go some time.</p>`}
+      </section>
+      ${past.length ? `<section class="tp-sec">
+        <button class="tp-fold" id="tp-past" aria-expanded="${plPastOpen}" aria-controls="tp-past-list"><span>Past trips</span><small>${past.length}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="tp-trips" id="tp-past-list"${plPastOpen ? "" : " hidden"}>${past.map(tripRowHTML).join("")}</div></section>` : ""}
+      ${tripSyncNote()}
+      ${user ? tripsSectionHTML() : `<a class="tp-friends" href="#/friends"><span class="tp-friends-ic">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
+      ${hs.wishlist}${hs.saved}
+    </div>`;
+    bindTripList(main);
+    const pb = $("#tp-past"); if (pb) pb.onclick = () => { plPastOpen = !plPastOpen; pb.setAttribute("aria-expanded", String(plPastOpen)); $("#tp-past-list").hidden = !plPastOpen; };
+    const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
+    main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));
+    if (/#trips$/.test(location.hash)) setTimeout(() => { const el = $("#trips"); if (el) el.scrollIntoView({ block: "start" }); }, 0);
+  }
+
+  /* My schedule: a calm month calendar (free stretches and trips as bands, words underneath), then the settings. */
+  function viewSchedule() {
+    const r = termRange(), word = isTraveller() ? "trip" : "term";
+    if (!r) {
+      main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("schedule")}
+        <section class="tp-ask"><h2>Start with your ${word} dates</h2><p>Classes, breaks and exams can come later. Only you see your schedule.</p>
+        <form class="tp-ask-f" id="pl-first"><label>Starts<input type="date" id="pl-a" required></label><label>Ends<input type="date" id="pl-b" required></label><button class="btn primary" type="submit">Save dates</button></form></section></div>`;
+      $("#pl-first").onsubmit = e => { e.preventDefault(); const a = $("#pl-a").value, b = $("#pl-b").value; if (!a || !b || a > b) { toast("Pick a start date before the end date."); return; } setSchedule({ start: a, end: b }); viewTrips("schedule"); };
+      return;
+    }
+    const d = plannerData(), s = d.s, sm = d.sum;
+    const months = [];
+    for (let m = dayFromIso(s.start.slice(0, 8) + "01"); isoD(m) <= s.end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1, 12)) months.push(isoD(m).slice(0, 7));
+    if (!months.includes(plCalMonth)) plCalMonth = months.includes(d.today.slice(0, 7)) ? d.today.slice(0, 7) : d.today < s.start ? months[0] : months[months.length - 1];
+    const needs = [];
+    clashGroups(d).slice(0, 4).forEach(g => needs.push(`<li><button class="tp-set-row" data-plday="${g.from}"><span><b>${esc(g.text)}</b><small>Clash, ${esc(rangeText(g.from, g.to))}</small></span>${CHEV}</button></li>`));
+    if (!isTraveller() && !s.classesKnown) needs.push(`<li><button class="tp-set-row" data-plopen="classes"><span><b>Add your weekly classes</b><small>Until you do, only weekends and holidays count as free.</small></span>${CHEV}</button></li>`);
+    if (sm.unconfirmedHolidays) needs.push(`<li><button class="tp-set-row" data-plopen="holidays"><span><b>${sm.unconfirmedHolidays} public ${sm.unconfirmedHolidays === 1 ? "holiday" : "holidays"} to confirm</b><small>Universities sometimes teach on public holidays.</small></span>${CHEV}</button></li>`);
+    main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("schedule")}
+      ${needs.length ? `<section class="tp-needs" aria-labelledby="tp-n-h"><h2 id="tp-n-h">Needs a look</h2><ul class="tp-set">${needs.join("")}</ul></section>` : ""}
+      <div class="tp-sched">
+        <section class="tp-cal" aria-labelledby="tp-cal-h" id="tp-cal">${calendarHTML(d, months)}</section>
+        ${scheduleListHTML(d)}
+      </div>
+    </div>`;
+    bindSchedule(d, months);
+  }
+  const CHEV = '<svg class="tp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  function calendarHTML(d, months) {
+    const ym = plCalMonth, first = dayFromIso(ym + "-01"), i = months.indexOf(ym);
+    const byDate = new Map(d.days.map(x => [x.date, x]));
+    const band = new Map(); // date -> "free" | "maybe" | "half"
+    d.windows.forEach(w => { for (let x = w.firstFree; x <= w.end; x = PL.addDays(x, 1)) band.set(x, w.sure ? "free" : "maybe"); if (w.leadDay) band.set(w.leadDay.date, "half"); });
+    const cells = [], lead = (first.getDay() + 6) % 7, last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    for (let k = 0; k < lead; k++) cells.push(`<span class="cal-d cal-blank" aria-hidden="true"></span>`);
+    for (let n = 1; n <= last; n++) {
+      const iso = `${ym}-${String(n).padStart(2, "0")}`, x = byDate.get(iso);
+      if (!x) { cells.push(`<span class="cal-d cal-out" aria-hidden="true"><span>${n}</span></span>`); continue; }
+      const prev = PL.addDays(iso, -1), next = PL.addDays(iso, 1), dw = x.dow;
+      const kind = x.reservedBy ? "trip" : band.get(iso) || (x.kind === "exam" || x.kind === "busy" ? "off" : x.kind === "break" ? "brk" : "");
+      const same = o => { const y = byDate.get(o); if (!y) return false; return x.reservedBy ? y.reservedBy === x.reservedBy : band.has(o) && !y.reservedBy; };
+      const banded = kind === "trip" || kind === "free" || kind === "maybe";
+      const sCls = banded ? `${!same(prev) || dw === 1 ? " cal-s" : ""}${!same(next) || dw === 7 ? " cal-e" : ""}` : "";
+      cells.push(`<button class="cal-d${kind ? " cal-" + kind : ""}${sCls}${x.past ? " cal-past" : ""}${x.today ? " cal-today" : ""}${x.conflicts.length ? " cal-clash" : ""}" data-plday="${iso}" aria-label="${esc(dayLabel(x))}"><span>${n}</span></button>`);
+    }
+    const mName = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    return `<div class="cal-head">
+        <button class="cal-nav" data-calm="${months[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h2 id="tp-cal-h" aria-live="polite">${esc(mName)}</h2>
+        <button class="cal-nav" data-calm="${months[i + 1] || ""}" ${i < months.length - 1 ? "" : "disabled"} aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="cal-wd" aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<span>${x}</span>`).join("")}</div>
+      <div class="cal-grid">${cells.join("")}</div>
+      ${monthEventsHTML(d, ym)}`;
+  }
+  // The month in words: what each band and mark on the calendar is. Tap one to change it.
+  function monthEventsHTML(d, ym) {
+    const a = ym + "-01", b = ym + "-31", inM = (x, y) => x <= b && (y || x) >= a;
+    const ev = [];
+    d.windows.filter(w => inM(w.start, w.end)).forEach(w => ev.push([w.start, `<button data-plwinsheet="${w.start}"><i class="ev ev-${w.sure ? "free" : "maybe"}"></i><span><b>${esc(rangeText(w.start, w.end))}</b><small>${w.sure ? "Free" : "Probably free"}: ${esc(WIN_WORD[w.kind].toLowerCase())}${winWhy(w)[0] ? `, ${esc(winWhy(w)[0])}` : ""}</small></span></button>`]));
+    myTrips().filter(t => t.status !== "idea" && t.start && inM(t.start, t.end)).forEach(t => ev.push([t.start, `<button data-trip="${esc(t.id)}"><i class="ev ev-trip"></i><span><b>${esc(t.title)}</b><small>${esc(rangeText(t.start, t.end))}, ${t.status === "booked" ? "booked" : "planned"}</small></span></button>`]));
+    d.s.blocks.filter(x => inM(x.from, x.to)).forEach(x => ev.push([x.from, `<button data-plblock="${esc(x.id)}"><i class="ev ev-${x.kind === "break" ? "brk" : "off"}"></i><span><b>${esc(x.label || PL.BLOCK_WORD[x.kind])}</b><small>${esc(PL.BLOCK_WORD[x.kind])}, ${esc(rangeText(x.from, x.to))}</small></span></button>`]));
+    d.days.filter(x => x.holiday && !x.weekend && inM(x.date)).forEach(x => ev.push([x.date, `<button data-plday="${x.date}"><i class="ev ev-hol"></i><span><b>${esc(x.holiday.name)}</b><small>${esc(fmtDay(x.date))}, public holiday${x.holidayAnswer === "closed" ? ", university closed" : x.holidayAnswer === "classes" ? ", classes as usual" : ", not confirmed yet"}</small></span></button>`]));
+    d.days.filter(x => x.conflicts.length && inM(x.date) && x.date >= d.today).forEach(x => ev.push([x.date, `<button data-plday="${x.date}"><i class="ev ev-clash"></i><span><b>Clash on ${esc(fmtDay(x.date))}</b><small>${esc(x.conflicts[0].text)}</small></span></button>`]));
+    ev.sort((x, y) => x[0].localeCompare(y[0]));
+    return ev.length ? `<ul class="cal-ev">${ev.map(x => `<li>${x[1]}</li>`).join("")}</ul>` : `<p class="tp-empty">Nothing special this month: ${!isTraveller() && !d.s.classesKnown ? "add your classes to see free weekdays." : "classes as usual."}</p>`;
+  }
+  function scheduleListHTML(d) {
+    const s = d.s, wd = n => PL.WD[n].slice(0, 3);
+    const blocks = s.blocks.slice().sort((a, b) => a.from.localeCompare(b.from));
+    const hols = d.days.filter(x => x.holiday && !x.weekend && x.date >= d.today);
+    const row = (attrs, title, value) => `<li><button class="tp-set-row" ${attrs}><span><b>${title}</b>${value ? `<small>${value}</small>` : ""}</span>${CHEV}</button></li>`;
+    const classText = s.classes.length ? s.classes.map(c => `${c.days.map(wd).join(", ")} ${c.start}–${c.end}${c.label ? ` ${c.label}` : ""}`).join("; ") : s.classesKnown ? "No regular classes" : "Not added yet";
+    return `<div class="tp-setcol">
+      <section aria-labelledby="tp-s1"><h2 id="tp-s1" class="tp-set-h">Your ${isTraveller() ? "trip" : "term"}</h2><ul class="tp-set">
+        ${row('data-plopen="term"', "Dates", esc(rangeText(s.start, s.end)))}
+        ${row('data-plopen="term"', isTraveller() ? "Base city" : "University city", esc(d.base ? d.base.name : "Not set"))}
+        ${isTraveller() ? "" : row('data-plopen="classes"', "Weekly classes", esc(classText) + (s.classes.length ? `<br>Free to leave after classes ending by ${esc(s.leaveAfter)}` : ""))}
+      </ul></section>
+      <section aria-labelledby="tp-s2"><h2 id="tp-s2" class="tp-set-h">Breaks, exams and busy dates</h2><ul class="tp-set">
+        ${blocks.map(b => row(`data-plblock="${esc(b.id)}"`, esc(b.label || PL.BLOCK_WORD[b.kind]), `${esc(PL.BLOCK_WORD[b.kind])}, ${esc(rangeText(b.from, b.to))}`)).join("")}
+        <li class="tp-set-adds"><button data-plnewblock="break">${ICON.plus} Break</button><button data-plnewblock="exam">${ICON.plus} Exams</button><button data-plnewblock="busy">${ICON.plus} Busy date</button></li>
+      </ul>${blocks.length ? "" : `<p class="tp-fine">No website knows your university's breaks and exam weeks, so add them here.</p>`}</section>
+      <section aria-labelledby="tp-s3"><h2 id="tp-s3" class="tp-set-h">Public holidays</h2><ul class="tp-set">
+        ${row('data-plopen="holidays"', `Holidays${d.base ? ` in ${esc(d.base.name)}` : ""}`, hols.length ? (d.sum.unconfirmedHolidays ? `${d.sum.unconfirmedHolidays} to confirm` : `${hols.length} this ${isTraveller() ? "trip" : "term"}, nothing to confirm`) : "No more weekday holidays")}
+      </ul></section>
+      <p class="tp-fine">Only you see your schedule. It always counts for more than public holidays.</p>
+    </div>`;
+  }
+  function bindSchedule(d, months) {
+    main.querySelectorAll("[data-plday]").forEach(b => b.onclick = () => openDaySheet(b.dataset.plday));
+    main.querySelectorAll("[data-plwinsheet]").forEach(b => b.onclick = () => { const w = plannerData().windows.find(x => x.start === b.dataset.plwinsheet); if (w) openWindowSheet(w); });
+    main.querySelectorAll("[data-calm]").forEach(b => b.onclick = () => {
+      if (!b.dataset.calm) return; plCalMonth = b.dataset.calm;
+      $("#tp-cal").innerHTML = calendarHTML(plannerData(), months); bindSchedule(plannerData(), months);
+      const again = main.querySelector(`.cal-nav[aria-label="${b.getAttribute("aria-label")}"]`); if (again && !again.disabled) again.focus(); else { const h = $("#tp-cal-h"); if (h) { h.tabIndex = -1; h.focus(); } }
     });
     main.querySelectorAll("[data-plnewblock]").forEach(b => b.onclick = () => openBlockEditor(null, b.dataset.plnewblock));
     main.querySelectorAll("[data-plblock]").forEach(b => b.onclick = () => openBlockEditor(schedule().blocks.find(x => x.id === b.dataset.plblock)));
-    main.querySelectorAll("[data-plhol]").forEach(b => b.onclick = () => {
-      const raw = Object.assign({}, (state.schedule || {}).holidays || {}), cur = raw[b.dataset.plhol];
-      if (cur === b.dataset.v) delete raw[b.dataset.plhol]; else raw[b.dataset.plhol] = b.dataset.v;
-      setSchedule({ holidays: raw }); viewSemester();
-      const again = main.querySelector(`[data-plhol="${b.dataset.plhol}"][data-v="${b.dataset.v}"]`); if (again) again.focus();
-    });
-    const mn = $("#pl-mig-ok"); if (mn) mn.onclick = () => { const m = state.migrations && state.migrations.weekendPlans; if (m) { m.seen = true; save(); } const n = $("#pl-mig"); if (n) n.remove(); };
-    const md = $("#pl-mig-more"); if (md) md.onclick = openMigrationReport;
+    bindPlanOpen();
     bindTripList(main);
-    // Scroll the timeline to this week (inside its own box), without moving the page.
-    const tl = $("#pl-tl"), cur = tl && tl.querySelector(".pl-thisweek");
-    if (tl && cur && tl.scrollHeight > tl.clientHeight) tl.scrollTop = Math.max(0, cur.offsetTop - tl.offsetTop - 40);
+  }
+  // The public holidays, each with "closed" or "classes": in a sheet, so the schedule page stays short.
+  function openHolidaysSheet() {
+    const d = plannerData(), hols = d.days.filter(x => x.holiday && !x.weekend && x.date >= d.today);
+    openSheet(`
+      <h2 id="sheet-title" tabindex="-1">Public holidays${d.base ? ` in ${esc(d.base.name)}` : ""}</h2>
+      <p class="fhint">A public holiday isn't always a day off at university. Until you answer, it counts as “probably free”.</p>
+      ${hols.length ? `<ul class="pl-list pl-hols">${hols.map(x => `<li><span><b>${esc(fmtDay(x.date))}</b> ${esc(x.holiday.name)}${x.holiday.lunar ? " <small>(set by the moon, may move by a day)</small>" : ""}</span>
+        <span class="pl-seg" role="group" aria-label="Is your university closed on ${esc(fmtDay(x.date))}?">
+          <button data-plhol="${x.date}" data-v="closed" aria-pressed="${x.holidayAnswer === "closed"}">Closed</button>
+          <button data-plhol="${x.date}" data-v="classes" aria-pressed="${x.holidayAnswer === "classes"}">Classes</button></span></li>`).join("")}</ul>` : `<p>No more weekday holidays this ${isTraveller() ? "trip" : "term"}.</p>`}
+      <p class="fhint">Holiday data: date-holidays, CC BY-SA (Settings → Photo and data credits).</p>`, body => {
+      body.querySelectorAll("[data-plhol]").forEach(b => b.onclick = () => {
+        const raw = Object.assign({}, (state.schedule || {}).holidays || {}), cur = raw[b.dataset.plhol];
+        if (cur === b.dataset.v) delete raw[b.dataset.plhol]; else raw[b.dataset.plhol] = b.dataset.v;
+        setSchedule({ holidays: raw });
+        body.querySelectorAll(`[data-plhol="${b.dataset.plhol}"]`).forEach(x => x.setAttribute("aria-pressed", String(raw[b.dataset.plhol] === x.dataset.v)));
+        const y = window.scrollY; afterPlannerChange(); window.scrollTo(0, y);
+      });
+    });
+  }
+  // Clashes grouped into runs: a weekend trip in exam week is one clash to fix, not three.
+  function clashGroups(d) {
+    const out = [];
+    d.days.filter(x => x.date >= d.today && x.conflicts.length).forEach(x => {
+      const t = x.conflicts[0].text, g = out[out.length - 1];
+      if (g && g.text === t && PL.diffDays(g.to, x.date) === 1) g.to = x.date; else out.push({ from: x.date, to: x.date, text: t });
+    });
+    return out;
+  }
+  function firstConflictText(days, today) { const x = days.find(dd => dd.date >= today && dd.conflicts.length); return x ? `${fmtDay(x.date)}: ${x.conflicts[0].text}` : ""; }
+  function dayLabel(x) {
+    const st = x.reservedBy ? DAY_WORD[x.status] : x.kind === "holiday" && !x.sure ? "Public holiday, probably free" : DAY_WORD[x.kind];
+    return `${fmtDay(x.date, { weekday: "long", day: "numeric", month: "long" })}: ${st}${x.why[0] ? ". " + x.why[0] : ""}${x.conflicts.length ? `. Clash: ${x.conflicts[0].text}` : ""}`;
   }
 
   /* ----- Sheets: a day, a window ----- */
@@ -3815,11 +4021,11 @@
       <h2 id="sheet-title" tabindex="-1">${esc(rangeText(w.start, w.end))}</h2>
       <p class="set-h">Why you're free</p>
       <ul class="pl-why">${w.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
-      ${w.sure ? "" : `<p class="fhint">This depends on a public holiday. Check that your university is closed (Your schedule → Public holidays).</p>`}
+      ${w.sure ? "" : `<p class="fhint">This depends on a public holiday. Check that your university is closed (My schedule → Public holidays).</p>`}
       ${ideas.length ? `<p class="set-h">Ideas</p><div class="pl-ideas">${ideas.map(x => `<button class="pl-idea" data-wi="${x.c.id}">
           <span class="trip-th" style="--acc:${x.c.accent}"><img src="${esc(cityPhoto(x.c))}" alt=""></span>
           <span><b>${x.c.flag} ${esc(x.c.name)}</b><small>${x.wish ? "On your wishlist · " : ""}${x.km.toLocaleString()} km from ${esc(base.name)}, straight line</small></span></button>`).join("")}</div>
-        <p class="fhint">We don't have travel times yet, so ideas are only cities within ${REACH_KM[w.kind] === Infinity ? "any distance" : REACH_KM[w.kind].toLocaleString() + " km"} for a ${esc(WIN_WORD[w.kind].toLowerCase())}. Check real journey times under Getting there.</p>` : ""}
+        <p class="fhint">We don't have travel times yet, so ideas are only cities within ${REACH_KM[w.kind] === Infinity ? "any distance" : REACH_KM[w.kind].toLocaleString() + " km"} for a ${esc(WIN_WORD[w.kind].toLowerCase())}. Check real journey times under How to get there.</p>` : ""}
       <div class="stack" style="margin-top:14px">
         <button class="btn primary block" id="ws-plan">Plan a trip these days</button>
         ${user ? `<button class="btn line block" id="ws-friends">Plan it with friends</button>` : ""}
@@ -3830,7 +4036,8 @@
       const f = $("#ws-friends", body); if (f) f.onclick = () => { closeSheet(); openTripCreator(Object.assign({ city: ideas[0] ? ideas[0].c.id : "" }, pre)); };
     });
   }
-  function afterPlannerChange() { const m = location.hash.match(/^#\/trip\/([\w-]+)/); if (/^#\/semester/.test(location.hash)) viewSemester(); else if (m) viewTrip(m[1]); else redrawListPage(); }
+  const TRIPS_HASH = /^#\/travel(\/(trips|schedule))?([?#].*)?$/;
+  function afterPlannerChange() { const m = location.hash.match(/^#\/trip\/([\w-]+)/); if (TRIPS_HASH.test(location.hash)) { const y = window.scrollY; viewTrips(); window.scrollTo(0, y); } else if (m) viewTrip(m[1]); else redrawListPage(); }
 
   /* ----- Sheets: editing the schedule ----- */
   // Trip ids are made on the phone (so a retry can never create a second trip); the database wants a UUID.
@@ -3939,35 +4146,17 @@
     }
     return (state.localTrips || []).filter(t => CITIES[t.city]).map(t => normTrip(t, t.priv, true));
   }
-  const tripHref = t => t.local || !t.shared ? `#/semester?trip=${t.id}` : `#/trip/${t.id}`;
+  const tripHref = t => t.local || !t.shared ? `#/travel/trips?trip=${t.id}` : `#/trip/${t.id}`;
+  // One trip: its photo, name and dates, and its status in plain words.
   function tripRowHTML(t) {
     const c = CITIES[t.city], cities = [c, ...(t.extra || []).map(id => CITIES[id]).filter(Boolean)];
-    const pill = t.status === "booked" ? `<span class="pl-pill pl-pill-booked">Booked · you marked this</span>` : t.status === "idea" ? `<span class="pl-pill">Idea</span>` : `<span class="pl-pill pl-pill-planned">Planned</span>`;
-    return `<button class="frow is-link pl-trip" data-trip="${esc(t.id)}"><span class="trip-th" style="--acc:${c.accent}"><img src="${esc(cityPhoto(c))}" alt=""></span>
-      <span class="frow-t"><b>${esc(t.title)}</b><small>${t.start ? esc(rangeText(t.start, t.end)) : "No dates yet"}${cities.length > 1 ? ` · ${esc(cities.map(x => x.name).join(", "))}` : ""}${t.shared ? ` · with ${t.members - 1} ${t.members === 2 ? "friend" : "friends"}` : ""}</small>${pill}</span>
-      <svg class="frow-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
-  }
-  let plTripTab = "upcoming";
-  function tripListHTML(compact) {
-    const today = plToday(), all = myTrips();
-    const upcoming = all.filter(t => t.status !== "idea" && (!t.start || (t.end || t.start) >= today)).sort((a, b) => (a.start || "9").localeCompare(b.start || "9"));
-    const ideas = all.filter(t => t.status === "idea" && (!t.start || (t.end || t.start) >= today));
-    const past = all.filter(t => t.start && (t.end || t.start) < today).sort((a, b) => b.start.localeCompare(a.start));
-    if (compact) {
-      const next = [...upcoming, ...ideas].slice(0, 3);
-      return `<section class="fcard"><div class="fh2-row"><h2 class="fh2">Your trips</h2><button class="btn primary" data-newtrip>${ICON.plus} New trip</button></div>
-        ${next.length ? `<div class="flist">${next.map(tripRowHTML).join("")}</div>` : `<p class="fnone">Ideas, plans and booked trips, with or without friends, all in one list.</p>`}
-        <a class="btn line block" style="margin-top:12px" href="#/semester#trips">All your trips (${all.length})</a></section>`;
-    }
-    const tabs = [["upcoming", "Planned and booked", upcoming], ["ideas", "Ideas", ideas], ["past", "Past", past]];
-    const cur = tabs.find(x => x[0] === plTripTab) || tabs[0];
-    return `<section class="pl-sec" aria-labelledby="pl-t-h" id="trips">
-      <div class="pl-h"><h2 id="pl-t-h">Your trips</h2><button class="btn primary" data-newtrip>${ICON.plus} New trip</button></div>
-      <div class="fchips pl-tabs" role="tablist" aria-label="Which trips">${tabs.map(([k, l, list]) => `<button class="fchip" role="tab" data-ttab="${k}" aria-selected="${k === cur[0]}">${l} (${list.length})</button>`).join("")}</div>
-      ${cur[2].length ? `<div class="flist pl-trips" role="tabpanel">${cur[2].map(tripRowHTML).join("")}</div>`
-        : `<p class="fnone" role="tabpanel">${cur[0] === "ideas" ? "Ideas don't hold any days. Add one for a place you'd like to go some time." : cur[0] === "past" ? "Trips you've finished show here." : "Nothing planned yet. Pick a free window above, or add a trip."}</p>`}
-      ${tripSyncNote()}
-    </section>`;
+    const st = t.status === "booked" ? "You marked it booked" : t.status === "idea" ? "Idea" : "Planned";
+    return `<button class="tp-trip${t.status === "booked" ? " is-booked" : ""}" data-trip="${esc(t.id)}" style="--acc:${c.accent}">
+      <span class="tp-trip-img"><img src="${esc(cityPhoto(c))}" alt="" loading="lazy"></span>
+      <span class="tp-trip-t"><b>${esc(t.title)}</b>
+        <small>${t.start ? esc(rangeText(t.start, t.end)) : "No dates yet"}${cities.length > 1 ? `, ${esc(cities.map(x => x.name).join(", "))}` : ""}${t.shared ? `, with ${t.members - 1} ${t.members === 2 ? "friend" : "friends"}` : ""}</small>
+        <span class="tp-trip-st">${t.status === "booked" ? ICON.check : ""}${st}</span></span>
+      ${CHEV}</button>`;
   }
   function tripSyncNote() {
     const n = readLS(TRIP_OUTBOX, []).length;
@@ -4229,7 +4418,7 @@
     social.friends.forEach(f => { const w = (social.shared[f.id] || {}).wishlist; (w && Array.isArray(w.cities) ? w.cities : []).forEach(cid => { if (mine.has(cid) && CITIES[cid]) (out[cid] = out[cid] || []).push(f); }); });
     return Object.entries(out).map(([cid, fs]) => ({ c: CITIES[cid], fs }));
   }
-  // Trips tab (signed in): planning with friends. The trips themselves are in the one list above (tripListHTML).
+  // My trips (signed in): planning with friends. The trips themselves are in the lists above.
   function tripsSectionHTML() {
     const overlap = wishOverlap();
     return `
@@ -4289,7 +4478,7 @@
     const members = (t.trip_members || []).map(m => m.user_id);
     const nt = normTrip(t, (social.tripPriv || {})[t.id]), solo = members.length <= 1;
     if (solo) setTab("travel");
-    const backTo = solo ? "#/semester" : "#/friends", backWord = solo ? "your semester planner" : "Friends";
+    const backTo = solo ? "#/travel/trips" : "#/friends", backWord = solo ? "My trips" : "Friends";
     const places = (Array.isArray(t.places) ? t.places : []).filter(pid => SPOTS[pid] && SPOTS[pid].cityId === c.id);
     const addable = social.friends.filter(f => !members.includes(f.id));
     document.title = `${t.title} · WanderQuest`;
@@ -4305,7 +4494,7 @@
           <div class="fcol">
             <section class="fcard">
               <h2 class="fh2">Status</h2>
-              <p class="pl-status">${nt.status === "booked" ? `<span class="pl-pill pl-pill-booked">Booked · you marked this</span>` : nt.status === "idea" ? `<span class="pl-pill">Idea</span> Doesn't hold any days yet.` : `<span class="pl-pill pl-pill-planned">Planned</span>`}</p>
+              <p class="pl-status"><b>${nt.status === "booked" ? "You marked it booked" : nt.status === "idea" ? "Idea" : "Planned"}</b>${nt.status === "idea" ? ". Doesn't hold any days yet." : ""}</p>
               ${nt.ref || nt.note ? `<p class="fhint">${nt.ref ? `Your booking reference: ${esc(nt.ref)}. ` : ""}${nt.note ? `Your note: ${esc(nt.note)}` : ""}</p>` : ""}
               <p class="fhint">${solo ? "" : "Idea or planned is the same for everyone on the trip. "}Booked, your reference and your note are only yours. WanderQuest doesn't book or check bookings.</p>
               <button class="btn line block" id="tp-status">Change status or booking</button>
@@ -6023,15 +6212,15 @@
     else if (page === "explore") viewExplore();
     else if (page === "city") viewCity(arg);
     else if (page === "plan") return go("#/home"); // the Plan tab was folded into Home and city pages
-    else if (page === "travel") viewTravel(arg);
+    else if (page === "travel") { const a = (arg || "").split(/[?#]/)[0]; if (!a || a === "trips" || a === "schedule") viewTrips(); else viewTravel(a === "go" ? "" : a); }
     else if (page === "journal" || page === "passport") viewJournal();
     else if (page === "catalog") viewCatalog(arg);
     else if (page === "recap") viewRecap(arg);
     else if (page === "friends") viewFriends(arg, h.split("/")[3]);
     else if (page === "friend") viewFriend(arg);
     else if (page === "trip") viewTrip(arg);
-    else if (page === "weekends") return location.replace("#/semester"); // the weekends page grew into the planner
-    else if (page.split(/[?#]/)[0] === "semester") { viewSemester(); semesterDeepLink(h); }
+    else if (page === "weekends") return location.replace("#/travel"); // the weekends page grew into the planner, now Trips → Plan
+    else if (page.split(/[?#]/)[0] === "semester") { const q = (h.match(/[?&]trip=([\w-]+)/) || [])[1]; return location.replace(q ? `#/travel/trips?trip=${q}` : /#trips$/.test(h) ? "#/travel/trips" : /schedule/.test(h) ? "#/travel/schedule" : "#/travel"); }
     else viewJournal();
     if (changed) {
       const y = goingBack ? scrollMem[h] : null;

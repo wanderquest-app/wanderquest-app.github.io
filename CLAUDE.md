@@ -34,7 +34,7 @@ Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 
 Routes: `#/welcome` (onboarding; `#/welcome/edit` to edit), `#/login`, `#/home`, `#/explore`,
 `#/city/<id>`, `#/travel[/<toCityId>]`, `#/journal` (Passport; `#/passport` works too), `#/catalog[/<tripKey>]`, `#/recap[/since|month|lastmonth|c<YYYYMMDD>-<YYYYMMDD>]`,
-`#/friends[/add/<username>]`, `#/friend/<userId|me>`, `#/trip/<id>`, `#/semester[#trips|?trip=<id>]` (`#/weekends` redirects there).
+`#/friends[/add/<username>]`, `#/friend/<userId|me>`, `#/trip/<id>`, `#/travel[/trips[?trip=<id>]|/schedule|/<cityId>|/go]` (`#/semester…` and `#/weekends` redirect).
 `#/plan` redirects to Home. **The app opens on the Passport** (no hash, after setup, after log in);
 the old Home is the "My city" tab (`#/home`).
 
@@ -337,6 +337,21 @@ photo "rails" that scroll across the screen.
     in the owner's review sheet "WanderQuest suggested stays: review" and NOT in the app until approved.
   - Tests: `tools/e2e/test_planner.py` (57: migration signed out/in, repeats, two phones, private booking, offline queue,
     older database, schedule editors, clashes, keyboard, 390/768/1366, offline), `test_semester.py`, `test_more.py`.
+- **Trips redesign** (Dec 26 2026, owner's "critical redesign" brief; on branch `stage1-semester-planner`, not live): Trips has three
+  sections, one tab, a segmented control under the title (`tripsHeadHTML()`, links with `aria-current`): **Plan** `#/travel`
+  (`viewPlan()`: one line "Week 6 of 20 in X" + the term as one thin line (`termStripHTML()`: free stretches blue, trips dark,
+  today; two-item key), one quiet note line for the most important to-do (clash > add classes > holidays), the **next free
+  time as a big photo hero** (`heroHTML()`, photo = top idea for those days), Coming up (next 5 free stretches + trips in date
+  order, "Show all"), Where to go (6 photo cards for the chosen stretch, `whereHTML()`; tap → `openDestSheet()`: why it fits,
+  Plan this trip / How to get there / With friends / About)); **My trips** `#/travel/trips` (`viewMyTrips()`: Coming up, Ideas,
+  Past folded, plan with friends, wishlist, saved places); **My schedule** `#/travel/schedule` (`viewSchedule()`: Needs a look
+  (clashes grouped by run, `clashGroups()`), a month calendar (`calendarHTML()`: free stretches and trips as bands, half band =
+  free after class, dash = exams/busy, red dot = clash; the month's items spelled out under it, no legend), then a settings
+  list (dates, city, classes, breaks/exams/busy, public holidays → `openHolidaysSheet()`)). The day-square grid, stat tiles and
+  legend were removed on purpose: don't bring them back. Getting there is its own page `#/travel/<city>` ("How to get to X",
+  back to Trips; `#/travel/go` = suggested route). `#/semester`, `#/semester#trips`, `?trip=` and `#/weekends` redirect.
+  Passport semester card is short: the line, the thin term line, "Next free time" (→ Plan at Where to go). Booked reads
+  "You marked it booked". Engine, trip store, migration and database are unchanged by the redesign.
 - **Recap** (Dec 23 2026, `viewRecap()`, `#/recap/...`): made on the device from the journal each time (no copies
   stored). Periods: Since you arrived (default; "Your semester so far" / "Your trip so far"), This month, Last month,
   Pick dates. Shows places / cities / countries / photos, km between cities (as the crow flies, only from 50 km), a map
