@@ -333,8 +333,8 @@ photo "rails" that scroll across the screen.
     ES-CT-B, Munich DE-BY-KATH, …). Only "public" holidays, English names, flags l (moon-based, may move a day) and h
     (part day). Rerun yearly; `check-data.js` fails if a city lacks this or next year's holidays.
   - **Suggestions**: ideas per window = wishlist first, then unvisited cities, within a stated reach by straight-line
-    distance (800 km weekend, 1,600 km long weekend, any for a break); no travel times. Suggested stays per city are
-    in the owner's review sheet "WanderQuest suggested stays: review" and NOT in the app until approved.
+    distance (800 km weekend, 1,600 km long weekend, any for a break); no travel times. Suggested stays per city come
+    from the owner's review sheet "WanderQuest suggested stays: review" (in the app since Dec 26 2026 as `STAYS`).
   - Tests: `tools/e2e/test_planner.py` (57: migration signed out/in, repeats, two phones, private booking, offline queue,
     older database, schedule editors, clashes, keyboard, 390/768/1366, offline), `test_semester.py`, `test_more.py`.
 - **Trips redesign** (Dec 26 2026, owner's "critical redesign" brief; on branch `stage1-semester-planner`, not live): Trips has three
@@ -362,6 +362,12 @@ photo "rails" that scroll across the screen.
   phones, photo cards in 3 (tablet) or 4 (desktop) columns; "New trip" is a secondary button. My schedule: one "next step"
   card (clashes > add classes, with why > confirm holidays), the calendar, then five closed groups (Semester details,
   Weekly classes, Breaks and exams, Busy dates, Public holidays) that open one at a time (`plOpen`).
+  **Finish pass (Dec 26 2026, owner's "finish and polish" brief):** suggested stays are now in the app (`STAYS` in app.js,
+  80 cities, [shortest, ideal] days, copied from the review sheet, whose "Your decision" column was still empty; the owner's
+  brief asked for recommended durations, so they went in as suggestions). Destination cards say "2–3 days suggested" (or
+  "Best with …" when the free days are shorter), ideas that fit the days come first after the wishlist, and the destination
+  sheet explains the fit. Term line adds "N free stretches ahead, N trips planned". My trips: All / Booked / Planned filter
+  (only when both exist), "Completed trips" folded, an empty state that links to Plan.
 - **Recap** (Dec 23 2026, `viewRecap()`, `#/recap/...`): made on the device from the journal each time (no copies
   stored). Periods: Since you arrived (default; "Your semester so far" / "Your trip so far"), This month, Last month,
   Pick dates. Shows places / cities / countries / photos, km between cities (as the crow flies, only from 50 km), a map

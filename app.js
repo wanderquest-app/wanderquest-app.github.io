@@ -3612,7 +3612,8 @@
     const sm = d.sum, word = isTraveller() ? "trip" : "semester", base = d.base ? ` in ${esc(d.base.name)}` : "";
     if (sm.state === "before") return `<p class="tp-line"><b>Your ${word} starts in ${sm.startsIn} ${sm.startsIn === 1 ? "day" : "days"}</b><span>${esc(rangeText(d.s.start, d.s.end))}</span></p>`;
     if (sm.state === "after") return `<p class="tp-line"><b>Your ${word} is over</b><span>${esc(rangeText(d.s.start, d.s.end))}</span></p>`;
-    return `<p class="tp-line"><b>${word === "trip" ? `Day ${sm.dayNo} of ${sm.total}` : `Week ${sm.week} of ${sm.weeks}`}${base}</b><span>${word === "trip" ? `${sm.daysLeft} ${sm.daysLeft === 1 ? "day" : "days"} left` : `${sm.weeksLeft} ${sm.weeksLeft === 1 ? "week" : "weeks"} left, until ${esc(fmtDay(d.s.end, { day: "numeric", month: "short" }))}`}</span></p>`;
+    const extra = `${d.windows.length} free ${d.windows.length === 1 ? "stretch" : "stretches"} ahead${sm.plannedTrips ? `, ${sm.plannedTrips} ${sm.plannedTrips === 1 ? "trip" : "trips"} planned` : ""}`;
+    return `<p class="tp-line"><b>${word === "trip" ? `Day ${sm.dayNo} of ${sm.total}` : `Week ${sm.week} of ${sm.weeks}`}${base}</b><span>${word === "trip" ? `${sm.daysLeft} ${sm.daysLeft === 1 ? "day" : "days"} left` : `${sm.weeksLeft} ${sm.weeksLeft === 1 ? "week" : "weeks"} left, until ${esc(fmtDay(d.s.end, { day: "numeric", month: "short" }))}`}<span class="tp-line-x">${esc(extra)}</span></span></p>`;
   }
 
   /* ----- The semester card (Passport): where you are, and the next free time. The planning is on Trips. ----- */
@@ -3654,7 +3655,7 @@
 
   /* ----- Trips: three sections, one tab. #/travel = Plan, #/travel/trips = My trips, #/travel/schedule = My schedule.
      #/travel/<city> is Getting there (viewTravel). #/semester… and #/weekends still work (they redirect). ----- */
-  let plPick = "", plShowAll = false, plPastOpen = false, plCalMonth = "";
+  let plPick = "", plShowAll = false, plPastOpen = false, plCalMonth = "", plTripFilter = "all";
   const TRIP_SECTIONS = [["plan", "Plan", "#/travel"], ["trips", "My trips", "#/travel/trips"], ["schedule", "My schedule", "#/travel/schedule"]];
   function tripsSection() { const a = (location.hash.split("/")[2] || "").split(/[?#]/)[0]; return a === "trips" || a === "schedule" ? a : "plan"; }
   function tripsHeadHTML(cur) {
@@ -3695,7 +3696,7 @@
     const d = plannerData(), sm = d.sum;
     const hero = sm.state !== "after" ? d.windows[0] : null;
     const pick = d.windows.find(w => w.start === plPick) || hero;
-    const ideas = windowIdeas(pick || null, 6);
+    const ideas = windowIdeas(pick || null, 8);
     main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("plan")}
       ${migrationNoteHTML()}
       <section class="tp-term" aria-label="Your ${word}">${termLineHTML(d)}${termStripHTML(d)}</section>
@@ -3721,6 +3722,14 @@
   }
   /* ----- Trips photography: one way to show a city photo. If the photo can't load, the next photo of the same city is
      tried, and if none load the frame shows the city's name on a quiet tile (never a coloured block). ----- */
+  /* Suggested stays (days) per city, from the owner's review sheet "WanderQuest suggested stays: review" (Dec 2026):
+     [shortest worthwhile, ideal]. Editorial suggestions by city size, not travel times. */
+  const STAYS = {"cairo":[2,3],"paris":[2,4],"berlin":[2,3],"rome":[2,4],"barcelona":[2,4],"madrid":[2,3],"istanbul":[2,4],"london":[2,4],"vienna":[2,3],"brussels":[1,2],"prague":[2,3],"copenhagen":[2,3],"luxor":[2,3],"nice":[2,3],"munich":[2,3],"athens":[2,3],"budapest":[2,3],"dublin":[2,3],"florence":[2,3],"milan":[1,2],"naples":[2,3],"venice":[2,3],"fes":[2,3],"marrakech":[2,3],"amsterdam":[2,3],"oslo":[1,2],"krakow":[2,3],"warsaw":[1,2],"lisbon":[2,3],"porto":[2,3],"seville":[2,3],"valencia":[2,3],"stockholm":[2,3],"edinburgh":[2,3],"tirana":[1,2],"mostar":[1,1],"sarajevo":[1,2],"sofia":[1,2],"zagreb":[1,2],"nicosia":[1,1],"tallinn":[1,2],"helsinki":[1,2],"bordeaux":[1,2],"lyon":[1,2],"marseille":[1,2],"cologne":[1,2],"frankfurt":[1,2],"hamburg":[1,2],"reykjavik":[1,3],"bologna":[1,2],"pristina":[1,1],"riga":[1,2],"vilnius":[1,2],"luxembourg":[1,1],"valletta":[1,2],"chisinau":[1,2],"monaco":[1,1],"kotor":[1,2],"podgorica":[1,1],"casablanca":[1,1],"rabat":[1,1],"rotterdam":[1,2],"ohrid":[1,2],"skopje":[1,2],"bergen":[1,2],"bucharest":[1,2],"belgrade":[1,2],"novi-sad":[1,1],"bratislava":[1,1],"ljubljana":[1,2],"granada":[1,2],"salamanca":[1,1],"bern":[1,1],"geneva":[1,2],"zurich":[1,2],"tunis":[1,2],"ankara":[1,1],"liverpool":[1,2],"manchester":[1,2],"oxford":[1,1]};
+  const stayOf = c => STAYS[c.id] || null;
+  const stayText = c => { const st = stayOf(c); return !st ? "" : st[0] === st[1] ? `${st[0]} ${st[0] === 1 ? "day" : "days"}` : `${st[0]}–${st[1]} days`; };
+  const winDays = w => w ? w.fullDays : 0;
+  // How a stretch of free days fits a city: "short" (under the shortest stay), "ok", or "ideal" (the ideal stay or more).
+  const stayFit = (c, w) => { const st = stayOf(c), n = winDays(w); return !st || !w ? "" : n < st[0] ? "short" : n >= st[1] ? "ideal" : "ok"; };
   function cityPhotos(c) { return [...new Set([0, 1, 2, 3].map(n => cityPhoto(c, n)).filter(Boolean))]; }
   function photoHTML(c, cls, big) {
     const list = cityPhotos(c).map(u => big ? bigPhoto(u) : u);
@@ -3773,20 +3782,22 @@
     </section>`;
   }
   // One destination card, used for ideas and for the wishlist.
-  function destCardHTML(c, meta, wish) {
+  function destCardHTML(c, meta, wish, w) {
+    const st = stayText(c), fit = stayFit(c, w);
     return `<button class="tp-dest" data-dest="${c.id}">
       ${photoHTML(c, "tp-dest-ph")}${wish ? `<span class="tp-dest-heart" aria-hidden="true">${ICON.heart || "♥"}</span>` : ""}
-      <span class="tp-dest-t"><b>${esc(c.name)}</b><small>${esc(meta)}</small></span>
+      <span class="tp-dest-t"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${st ? `<small class="tp-stay${fit === "short" ? " is-short" : ""}">${fit === "short" ? `Best with ${esc(st)}` : `${esc(st)} suggested`}</small>` : ""}</span>
     </button>`;
   }
   // Where to go: photo cards for one free stretch. Your wishlist first, then cities you haven't been to, within reach.
   function whereHTML(w, ideas) {
+    if (w) ideas = ideas.map((x, i) => ({ x, i })).sort((a, b) => (b.x.wish - a.x.wish) || ((stayFit(a.x.c, w) === "short") - (stayFit(b.x.c, w) === "short")) || a.i - b.i).map(o => o.x);
     const reach = REACH_KM[w ? w.kind : "weekend"], base = baseCity();
     const sub = `${w ? rangeText(w.start, w.end) : "Ideas for a weekend"}${base ? `, ${reach === Infinity ? "any distance" : `within ${reach.toLocaleString()} km`} of ${base.name}` : ""}`;
     return `<section class="tp-where" id="tp-where" aria-labelledby="tp-w-h">
       <div class="tp-where-h"><h2 id="tp-w-h" tabindex="-1">Where to go</h2><p>${esc(sub)}</p></div>
-      ${ideas.length ? `<div class="tp-dests">${ideas.map(x => destCardHTML(x.c, `${x.wish ? "On your wishlist" : x.newCo ? `New country: ${x.c.country}` : x.c.country}, ${x.km.toLocaleString()} km`, x.wish)).join("")}</div>
-        <p class="tp-fine">Your wishlist comes first. Distances are straight lines; check journey times under How to get there.</p>`
+      ${ideas.length ? `<div class="tp-dests">${ideas.slice(0, 6).map(x => destCardHTML(x.c, `${x.wish ? "On your wishlist" : x.newCo ? `New country: ${x.c.country}` : x.c.country}, ${x.km.toLocaleString()} km`, x.wish, w)).join("")}</div>
+        <p class="tp-fine">Your wishlist comes first, then cities that suit ${w ? `${winDays(w)} days` : "a weekend"}. Suggested stays are a guide; distances are straight lines, so check journey times under How to get there.</p>`
       : `<p class="tp-empty">No new cities within reach for these days. Heart cities in <a href="#/explore">Explore</a> to see them here.</p>`}
     </section>`;
   }
@@ -3809,7 +3820,7 @@
   function redrawWhere() {
     const d = plannerData(), w = d.windows.find(x => x.start === plPick) || d.windows[0] || null, el = $("#tp-where");
     if (!el) return;
-    el.outerHTML = whereHTML(w, windowIdeas(w, 6));
+    el.outerHTML = whereHTML(w, windowIdeas(w, 8));
     bindWhere();
   }
   function bindWhere() {
@@ -3828,11 +3839,14 @@
       base ? `${kmBetween(base, c).toLocaleString()} km from ${base.name}, as the crow flies` : "",
       w && w.kind === "weekend" && base && kmBetween(base, c) > 500 ? "Far for a weekend: check the journey time first" : "",
     ].filter(Boolean);
+    const st = stayText(c), fit = stayFit(c, w), n = winDays(w);
+    const stayLine = !st ? "" : !w ? `Suggested stay: ${st}.` : fit === "short" ? `Suggested stay: ${st}. These ${n} days are on the short side for ${c.name}.` : fit === "ideal" ? `Suggested stay: ${st}. Your ${n} free days are enough.` : `Suggested stay: ${st}. Your ${n} free days cover the essentials.`;
     const pre = w ? { start: w.leadDay ? w.leadDay.date : w.firstFree, end: w.end } : {};
     openSheet(`
       ${photoHTML(c, "ds-photo", true)}
       <h2 id="sheet-title" tabindex="-1">${c.flag} ${esc(c.name)}</h2>
       ${w ? `<p class="sheet-sub">${esc(rangeText(w.start, w.end))}, ${esc(WIN_LEN(w))}</p>` : ""}
+      ${stayLine ? `<p class="ds-stay">${esc(stayLine)}</p>` : ""}
       <ul class="pl-why">${fits.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
       <div class="stack" style="margin-top:14px">
         <button class="btn primary block" id="ds-plan">${w ? "Plan this trip" : "Save as a trip idea"}</button>
@@ -3857,26 +3871,30 @@
     main.innerHTML = `<div class="v2 tp">${tripsHeadHTML("trips")}
       <section class="tp-sec" aria-labelledby="tp-up-h" id="trips">
         <div class="tp-sec-h"><div><h2 id="tp-up-h">Coming up</h2>${upcoming.length ? `<p class="tp-sec-sub">${upcoming.length} ${upcoming.length === 1 ? "trip" : "trips"}${booked ? `, ${booked} booked` : ""}</p>` : ""}</div><button class="btn line tp-new" data-newtrip>${ICON.plus} New trip</button></div>
-        ${upcoming.length ? `<div class="tp-trips">${upcoming.map(tripRowHTML).join("")}</div>`
-          : `<p class="tp-empty">Nothing planned yet. <a href="#/travel">See when you're free</a> and pick a place.</p>`}
+        ${booked && booked < upcoming.length ? `<div class="tp-chips" role="group" aria-label="Show">${[["all", `All ${upcoming.length}`], ["booked", `Booked ${booked}`], ["planned", `Planned ${upcoming.length - booked}`]].map(([k, l]) => `<button data-tfilter="${k}" aria-pressed="${plTripFilter === k}">${l}</button>`).join("")}</div>` : ""}
+        ${upcoming.length ? `<div class="tp-trips" id="tp-up-list">${upcoming.map(tripRowHTML).join("")}</div>`
+          : `<div class="tp-empty-card"><p><b>Nothing planned yet.</b> Plan shows when you're free and where you could go.</p><a class="btn primary" href="#/travel">Find your next trip</a></div>`}
       </section>
       <section class="tp-sec" aria-labelledby="tp-id-h">
         <div class="tp-sec-h"><div><h2 id="tp-id-h">Ideas</h2><p class="tp-sec-sub">Ideas don't hold any days.</p></div></div>
         ${ideas.length ? `<div class="tp-trips">${ideas.map(tripRowHTML).join("")}</div>` : `<p class="tp-empty">Save an idea for a place you'd like to go some time.</p>`}
       </section>
       ${past.length ? `<section class="tp-sec">
-        <button class="tp-fold" id="tp-past" aria-expanded="${plPastOpen}" aria-controls="tp-past-list"><span>Past trips</span><small>${past.length}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="tp-fold" id="tp-past" aria-expanded="${plPastOpen}" aria-controls="tp-past-list"><span>Completed trips</span><small>${past.length}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="tp-trips" id="tp-past-list"${plPastOpen ? "" : " hidden"}>${past.map(tripRowHTML).join("")}</div></section>` : ""}
       ${tripSyncNote()}
       ${wish.length ? `<section class="tp-sec" aria-labelledby="tp-wl-h">
         <div class="tp-sec-h"><div><h2 id="tp-wl-h">Your wishlist</h2><p class="tp-sec-sub">Cities you've hearted in Explore.</p></div></div>
-        <div class="tp-dests tp-dests-s">${wish.map(c => destCardHTML(c, h && h.id !== c.id ? `${c.country}, ${kmBetween(h, c).toLocaleString()} km` : c.country, false)).join("")}</div>
+        <div class="tp-dests tp-dests-s">${wish.map(c => destCardHTML(c, h && h.id !== c.id ? `${c.country}, ${kmBetween(h, c).toLocaleString()} km` : c.country, false, null)).join("")}</div>
       </section>` : ""}
       ${user ? tripsSectionHTML() : `<a class="tp-friends" href="#/friends"><span class="tp-friends-ic">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span>${CHEV}</a>`}
       ${hs.saved}
     </div>`;
     bindTripList(main);
     bindWhere();
+    const applyFilter = () => main.querySelectorAll("#tp-up-list .tp-trip").forEach(el => { el.hidden = plTripFilter !== "all" && !el.classList.contains("is-" + plTripFilter); });
+    main.querySelectorAll("[data-tfilter]").forEach(b => b.onclick = () => { plTripFilter = b.dataset.tfilter; main.querySelectorAll("[data-tfilter]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); applyFilter(); });
+    applyFilter();
     const pb = $("#tp-past"); if (pb) pb.onclick = () => { plPastOpen = !plPastOpen; pb.setAttribute("aria-expanded", String(plPastOpen)); $("#tp-past-list").hidden = !plPastOpen; };
     const trNew = $("#tr-new"); if (trNew) trNew.onclick = () => openTripCreator();
     main.querySelectorAll("[data-overlap]").forEach(b => b.onclick = () => openTripCreator({ city: b.dataset.overlap, friends: wishOverlap().find(x => x.c.id === b.dataset.overlap).fs.map(f => f.id) }));

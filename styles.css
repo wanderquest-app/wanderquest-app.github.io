@@ -2712,3 +2712,18 @@ button.frow { width: 100%; background: none; border-left: 0; border-right: 0; bo
   .cal-d > span { width: 36px; height: 36px; font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tp-fold svg, .tp-grp-ch, .tp-dest-ph img { transition: none; } .tp-dest:hover .tp-dest-ph img { transform: none; } }
+/* Suggested stays, trip filters, empty state */
+.tp-dest-t .tp-stay { color: #1d3fb3; font-weight: 650; }
+.tp-dest-t .tp-stay.is-short { color: var(--slate); font-weight: 500; }
+.ds-stay { margin: 2px 0 8px; padding: 10px 14px; border-radius: 14px; background: var(--route-soft); color: var(--ink); font-weight: 600; line-height: 1.4; }
+.tp-line-x { color: var(--slate); }
+.tp-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tp-chips button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #d3d9e2; background: #fff; font: inherit; font-size: 1rem; font-weight: 700; color: var(--ink); cursor: pointer; }
+.tp-chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tp-chips button:focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+.tp-trip[hidden] { display: none; }
+.tp-empty-card { margin-top: 14px; padding: 20px; border-radius: 20px; background: #fff; box-shadow: var(--tp-shadow); }
+.tp-empty-card p { margin: 0 0 14px; color: var(--slate); }
+.tp-empty-card b { color: var(--ink); }
+@media (max-width: 759px) { .tp-line-x { display: block; } }
+@media (min-width: 760px) { .tp-line-x::before { content: ". "; } }
