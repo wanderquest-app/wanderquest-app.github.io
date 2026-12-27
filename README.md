@@ -1,13 +1,13 @@
-# WanderQuest
+# Track My Travel
 
-A travel journal for people studying or travelling in Europe.
+A travel journal for people studying or traveling in Europe and North Africa.
 
-- **Explore** 8 cities and 43 landmarks, with links for trains, flights and maps.
+- **Explore** 43 countries, 80 cities and 646 places, with links for trains, flights and maps.
 - **Plan** the landmarks you want to see.
-- **Check in** when you get there. If your phone's location puts you within 300 m, the visit is verified and earns points.
+- **Visited**: mark a place when you get there. If your phone's location puts you within 300 m, the visit is verified.
 - **Passport**: city stamps, plus a photo collage of your memories. You can add a memory from anywhere, not just the listed landmarks.
 
-Everything is saved on the device. Use "Save backup" on the Passport screen to keep a copy.
+Everything is saved on the device, and in your account if you make one. Light and dark mode are in Settings. Use "Save backup" on the Passport screen to keep a copy.
 
 ## Running it
 

@@ -1,13 +1,13 @@
 {
-  "name": "WanderQuest",
-  "short_name": "WanderQuest",
+  "name": "Track My Travel",
+  "short_name": "Track My Travel",
   "description": "Plan the landmarks you want to see in Europe and North Africa, mark them visited when you get there, and keep a passport of where you've been.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#172033",
+  "background_color": "#eef6f5",
+  "theme_color": "#0b4f55",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
