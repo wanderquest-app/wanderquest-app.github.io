@@ -1,4 +1,4 @@
-/* WanderQuest: plan landmarks, mark them visited when you're there, keep a journal. */
+/* Track My Travel: plan landmarks, mark them visited when you're there, keep a journal. */
 (function () {
   "use strict";
 
@@ -9,7 +9,49 @@
 
   const CHECKIN_RADIUS_M = 300;
   const STORE_KEY = "wanderquest.v3";
-  const cityInk = id => (CITIES[id] && CITIES[id].accent) || "#172033"; // stamps use each city's own color
+  const cityInk = id => (CITIES[id] && CITIES[id].accent) || "#0b4f55"; // stamps use each city's own color
+
+  /* ---------------- Logo and light / dark ---------------- */
+  // "Window seat": the view from a plane window. The frame follows the theme (styles.css, .logo).
+  const LOGO = '<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-frame" x="19" y="6" width="62" height="88" rx="29"/><rect class="logo-sky" x="28" y="15" width="44" height="70" rx="20"/><circle class="logo-sun" cx="57" cy="37" r="9"/><path class="logo-hill" d="M28 60Q39 46 51 57T72 52V65A20 20 0 0 1 52 85H48A20 20 0 0 1 28 65z"/></svg>';
+  // Settings > Appearance. Kept on this phone only (not in the journal): "light", "dark", or "auto" (match the phone).
+  // index.html sets the same thing before the page is drawn, so the screen never flashes white.
+  const THEME_KEY = "wanderquest.theme";
+  const themeQuery = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  const themePref = () => { try { const t = localStorage.getItem(THEME_KEY); return t === "light" || t === "dark" ? t : "auto"; } catch (e) { return "auto"; } };
+  const isDark = () => document.documentElement.dataset.theme === "dark";
+  let onTheme = null; // the Explore map redraws its canvas when the theme changes
+  function applyTheme() {
+    const pref = themePref(), dark = pref === "dark" || (pref === "auto" && !!themeQuery && themeQuery.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#081b1e" : "#0b4f55";
+    if (onTheme) onTheme();
+  }
+  function setTheme(t) { try { t === "auto" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch (e) { /* storage blocked: lasts until you leave */ } applyTheme(); }
+  if (themeQuery && themeQuery.addEventListener) themeQuery.addEventListener("change", applyTheme);
+  applyTheme();
+  const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  // Two or three views of one page behind a segmented control, so a page shows one job at a time.
+  // tabs: [[id, label]]. Panels are the elements with data-panel="<id>".
+  const viewTabs = (label, tabs, cur) => `<div class="pseg" role="tablist" aria-label="${label}" style="--n:${tabs.length}">${tabs.map(([id, name]) =>
+    `<button role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${id === cur}" tabindex="${id === cur ? 0 : -1}" data-vt="${id}">${name}</button>`).join("")}</div>`;
+  const panelAttrs = (id, cur) => `role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}" data-panel="${id}"${id === cur ? "" : " hidden"}`;
+  function bindTabs(root, onPick) {
+    const btns = [...root.querySelectorAll("[data-vt]")];
+    const pick = b => {
+      btns.forEach(x => { const on = x === b; x.setAttribute("aria-selected", String(on)); x.tabIndex = on ? 0 : -1; });
+      root.querySelectorAll("[data-panel]").forEach(el => { el.hidden = el.dataset.panel !== b.dataset.vt; });
+      onPick(b.dataset.vt);
+    };
+    btns.forEach((b, i) => {
+      b.onclick = () => pick(b);
+      b.onkeydown = e => {
+        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!step) return;
+        e.preventDefault(); const n = btns[(i + step + btns.length) % btns.length]; n.focus(); pick(n);
+      };
+    });
+  }
 
   /* ---------------- State ---------------- */
   // plan: [spotId], visits: { spotId: { ts, verified, distance, memoryId } },
@@ -167,6 +209,13 @@
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 004 0"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>',
+    train: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 11h12M9 17l-2 4M15 17l2 4"/></svg>',
+    walk: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.5H15a3.25 3.25 0 000-6.5H9a3.25 3.25 0 010-6.5h6.5"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    talk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>',
+    money: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h3.2l1.6 4.3-2 1.6a12 12 0 005.8 5.8l1.6-2 4.3 1.6V18a2.5 2.5 0 01-2.7 2.5A15.6 15.6 0 013.5 6.2 2.5 2.5 0 016 3.5z"/></svg>',
+    go: '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.6a4.3 4.3 0 017.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>'
   };
 
@@ -321,7 +370,7 @@
     const here = await hereNow();
     if (!here) { if (ask) toast("Location isn't available. Check that it's allowed for this site."); return; }
     const c = notePosition(here) || cityAt(here.lat, here.lng);
-    if (!c) { if (ask) { toast("You're not in a WanderQuest city right now. Your next stamp will unlock when you arrive in one."); rerender(); } return; }
+    if (!c) { if (ask) { toast("You're not in one of our cities right now. Your next stamp will unlock when you arrive in one."); rerender(); } return; }
     if (stampedCities().has(c.id)) { if (ask) { toast(`You're in ${c.name}. Its stamp is already in your passport.`); rerender(); } return; }
     state.stamps[c.id] = { ts: Date.now(), how: "arrived" };
     save();
@@ -351,13 +400,13 @@
   let stampSeq = 0;
   function stampSVG(city, inked, opts = {}) {
     const id = "arc" + (++stampSeq);
-    const ink = inked ? cityInk(city.id) : "#8a93a3";
+    const ink = inked ? cityInk(city.id) : "#7d9694";
     const rot = opts.rotate != null ? opts.rotate : ((city.name.length * 7) % 17) - 8;
     const label = city.name.toUpperCase();
     const sub = opts.date || (inked ? city.country.toUpperCase() : "NOT YET");
     return `
       <svg viewBox="0 0 120 120" role="img" aria-label="${esc(city.name)} ${inked ? "stamp" : "not visited yet"}">
-        <g class="ink" style="color:${ink}" transform="rotate(${rot} 60 60)">
+        <g class="ink" style="--c:${ink}" transform="rotate(${rot} 60 60)">
           <circle class="ring" cx="60" cy="60" r="54" stroke-width="3" ${inked ? "" : 'stroke-dasharray="4 5"'}/>
           <circle class="ring" cx="60" cy="60" r="40" stroke-width="1.5"/>
           <path id="${id}" d="M 60 60 m -42.5 0 a 42.5 42.5 0 1 1 85 0 a 42.5 42.5 0 1 1 -85 0" fill="none"/>
@@ -441,9 +490,11 @@
 
   const isoDay = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   let travelDate = "", travelBack = "";
+  let tripTab = "plans"; // Trips shows your plans; "Getting there" opens for #/travel/<city> or from its tab
 
   function viewTravel(toId) {
     setTab("travel");
+    if (toId != null) tripTab = "go"; // "#/travel/" (nothing after the slash) is the suggested trip
     const h = homeCity();
     // Plain #/travel is the suggested trip: from your home city to the closest city on your list.
     // (The app has no prices, so "closest" is what we can honestly rank by; the list below links
@@ -455,7 +506,7 @@
     const pickTo = () => byKm(fromC, wish)[0] || byKm(fromC, Object.values(CITIES).filter(x => x.id !== fromC.id))[0];
     let toC = CITIES[toId] && toId !== fromC.id ? CITIES[toId] : pickTo();
     const suggested = !toId;
-    document.title = "Trips · WanderQuest";
+    document.title = "Trips · Track My Travel";
     const swapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>';
     const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
     const hsT = homeSections(h || CITIES.paris);
@@ -477,18 +528,17 @@
       <div class="v2 tpage3">
         <header class="xhead">
           <h1>Trips</h1>
-          <p class="xsub">Your weekends, trips with friends, the places you want to see, and how to get there.</p>
+          ${viewTabs("Trips", [["plans", "My plans"], ["go", "Getting there"]], tripTab)}
         </header>
+        <div ${panelAttrs("plans", tripTab)}>
         ${semesterCardHTML("trips")}
         ${user ? `<div class="tsec">${tripsSectionHTML()}</div>` : `
         <a class="wk-card tfr-card" href="#/friends"><span class="wk-card-n">${FRIENDS_ICON}</span><span><b>Plan trips with friends</b><small>Make a free account, add friends, and plan a weekend together.</small></span></a>`}
         ${hsT.wishlist}
         ${hsT.saved}
         ${hsT.startList}
-        <section class="row t-getting">
-          <div class="row-h"><h2>Getting there</h2></div>
-          <p class="row-note">Compare trains, buses and flights. You book on each site.</p>
-        </section>
+        </div>
+        <div ${panelAttrs("go", tripTab)}>
         <section class="postcards" aria-label="Your trip">
           ${card(fromC, "from", "t-from", "From")}
           ${card(toC, "to", "t-to", "To")}
@@ -497,9 +547,7 @@
             <span class="pc-km">${kmBetween(fromC, toC)} km</span>
           </div>
         </section>
-        ${suggested ? `<p class="t-suggest"><b>Suggested trip</b> ${wish.length
-          ? `${esc(toC.name)} is the closest city on your list to ${esc(fromC.name)}. Compare prices for your whole list below.`
-          : `${esc(toC.name)} is the closest city to ${esc(fromC.name)}. Heart cities in Explore and the closest one on your list shows up here instead.`}</p>` : ""}
+        ${suggested ? `<p class="t-suggest">${wish.length ? `${esc(toC.name)} is the closest city on your wishlist.` : `${esc(toC.name)} is the closest city. Heart cities in Explore and the closest one shows up here instead.`}</p>` : ""}
         <div class="t-wrap3">
           <div class="t-dates">
             <span class="t-dates-h">Travel dates <small>(optional)</small></span>
@@ -509,8 +557,8 @@
             </div>
             <p class="t-dates-note" id="t-dates-note" aria-live="polite"></p>
           </div>
-          <div id="t-list"></div>
           <div id="t-results"></div>
+          <details class="fold" id="t-fold"><summary>Which city on your wishlist is cheapest?</summary><div id="t-list"></div></details>
         </div>
         <section class="row">
           <div class="row-h"><h2>More trips from ${esc(fromC.name)}</h2></div>
@@ -522,7 +570,9 @@
               </a>
             </div>`).join("")}</div>
         </section>
+        </div>
       </div>`;
+    bindTabs(main, id => { tripTab = id; });
 
     const out = $("#t-results"), dateIn = $("#t-date"), backIn = $("#t-back"), datesNote = $("#t-dates-note");
     const paint = () => {
@@ -555,7 +605,6 @@
         return;
       }
       listOut.innerHTML = `
-        <h2 class="t-h">Which city on your list is cheapest?</h2>
         <p class="t-lead">Prices change every day, so check them on the booking sites. From ${esc(base.name)}:</p>
         <ul class="t-list">${mine.map(c => `
           <li style="--acc:${c.accent}">
@@ -627,7 +676,7 @@
     if (/password/.test(m) && /(weak|short|at least|characters)/.test(m)) return "Choose a longer password, at least 8 characters.";
     if (/email/.test(m) && /invalid/.test(m)) return "Check the email address. It doesn't look right.";
     if (/rate|too many/.test(m)) return "Too many tries. Wait a minute, then try again.";
-    if (!navigator.onLine || /fetch|network|failed to/.test(m)) return "Couldn't reach WanderQuest. Check your connection and try again.";
+    if (!navigator.onLine || /fetch|network|failed to/.test(m)) return "Couldn't reach Track My Travel. Check your connection and try again.";
     return "Something went wrong. Try again in a moment.";
   }
 
@@ -874,18 +923,19 @@
   /* ---------------- Log in ---------------- */
   function viewLogin() {
     document.body.classList.add("onboarding");
-    document.title = "Log in · WanderQuest";
+    document.title = "Log in · Track My Travel";
     main.innerHTML = `
       <div class="onb">
         <div class="onb-head"><button class="onb-back" id="l-back" aria-label="Back">${ICON.back}</button></div>
         <form class="onb-form" id="l-form" novalidate>
           <div class="onb-body">
+            <span class="onb-brand">${LOGO}Track My Travel</span>
             <h1>Log in</h1>
             <label class="ofield">Email<input id="l-email" type="email" inputmode="email" autocomplete="email"></label>
             <div class="ofield"><label for="l-pw">Password</label>${passwordField("l-pw", "current-password")}</div>
             <p class="form-err" id="l-err" role="alert"></p>
-            <p class="onb-note">New to WanderQuest? <a href="#/welcome">Create your passport</a></p>
-        <p class="fineprint login-forgot">Forgot your password? Resetting it by email isn't available yet. Ask the person who shared WanderQuest with you.</p>
+            <p class="onb-note">New to Track My Travel? <a href="#/welcome">Create your passport</a></p>
+        <p class="fineprint login-forgot">Forgot your password? Resetting it by email isn't available yet. Ask the person who shared Track My Travel with you.</p>
           </div>
           <div class="onb-foot"><button class="btn primary block" id="l-go" type="submit">Log in</button></div>
         </form>
@@ -962,14 +1012,14 @@
   function passportCard() {
     const d = draft;
     const name = [d.first.trim(), d.last.trim()].filter(Boolean).join(" ");
-    const initials = ((d.first.trim()[0] || "") + (d.last.trim()[0] || "")).toUpperCase() || "WQ";
+    const initials = ((d.first.trim()[0] || "") + (d.last.trim()[0] || "")).toUpperCase() || "You";
     const bits = [];
     if (HOME_CUR[d.from]) bits.push(flagOf(d.from) + " " + regionName(d.from));
     if (d.mode) bits.push(d.mode === "study" ? "Student abroad" : "Traveler");
     if (d.city) bits.push(CITIES[d.city].name);
     return `
       <svg class="pcard-rings" viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="120"/><circle cx="130" cy="130" r="92"/><circle cx="130" cy="130" r="64"/><path d="M10 130h240M130 10v240M45 45l170 170M215 45L45 215"/></svg>
-      <div class="pcard-top">WANDERQUEST PASSPORT</div>
+      <div class="pcard-top">TRACK MY TRAVEL</div>
       <div class="pcard-row">
         <div class="pcard-initials">${esc(initials)}</div>
         <div class="pcard-text">
@@ -987,7 +1037,7 @@
     const skip = $("#onb-skip"); if (skip) skip.disabled = !coreValid();
   }
 
-  // First screen for someone new: what WanderQuest is, before any form.
+  // First screen for someone new: what Track My Travel is, before any form.
   function viewIntro() {
     const pics = ["florence", "paris", "barcelona"].map(id => CITIES[id]).filter(Boolean);
     main.innerHTML = `
@@ -996,8 +1046,8 @@
           <figure class="intro-pic p${i}" style="--acc:${c.accent}"><img src="${esc(cityPhoto(c))}" alt=""><figcaption>${esc(c.name)}</figcaption></figure>`).join("")}
         </div>
         <div class="intro-body">
-          <p class="intro-brand">WanderQuest</p>
-          <h1>Your time abroad, one stamp at a time</h1>
+          <p class="intro-brand">${LOGO}Track My Travel</p>
+          <h1>See where you've been. Choose where's next.</h1>
           <ul class="intro-points">
             <li><span class="ip-ic">${ICON.pin}</span><span><b>Collect stamps</b>Mark places “Visited” in ${Object.keys(CITIES).length} cities across Europe and North Africa.</span></li>
             <li><span class="ip-ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TRAVEL_ICON.train}</svg></span><span><b>Plan weekend trips</b>Compare trains, buses and flights from your city.</span></li>
@@ -1015,14 +1065,14 @@
   function viewOnboarding() {
     if (!draft) startOnboarding(false);
     document.body.classList.add("onboarding");
-    document.title = "Welcome · WanderQuest";
+    document.title = "Welcome · Track My Travel";
     if (onbStep === 0 && !draft.editing && !user && !draft.introDone) return viewIntro();
     const d = draft, step = ONB_STEPS[onbStep];
     const bars = ONB_STEPS.map((_, i) => `<span class="${i <= onbStep ? "on" : ""}"></span>`).join("");
     const head = onbStep > 0
       ? `<button class="onb-back" id="onb-back" aria-label="Back">${ICON.back}</button>`
       : (d.editing ? `<button class="onb-back" id="onb-cancel" aria-label="Cancel editing">${ICON.back}</button>`
-        : d.introDone ? `<button class="onb-back" id="onb-intro" aria-label="Back">${ICON.back}</button>` : `<span class="onb-brand">WanderQuest</span>`);
+        : d.introDone ? `<button class="onb-back" id="onb-intro" aria-label="Back">${ICON.back}</button>` : `<span class="onb-brand">${LOGO}Track My Travel</span>`);
     let body = "";
 
     if (step === "signup") {
@@ -1236,7 +1286,7 @@
     draft = null;
     document.body.classList.remove("onboarding");
     go("#/journal");
-    toast(editing ? "Saved" : `Welcome to WanderQuest, ${state.profile.first}`);
+    toast(editing ? "Saved" : `Welcome to Track My Travel, ${state.profile.first}`);
   }
 
   /* ---------------- City hub (Home) ---------------- */
@@ -1398,18 +1448,17 @@
   // exchange rate from your home currency, and the emergency number last. All real data.
   function goodToKnow(c, withTime) {
     const sosNum = (String(c.sos).match(/\d+/) || ["112"])[0];
-    const card = (label, big, small, extra = "") => `<div class="gk ${extra}"><small>${label}</small><b>${big}</b>${small ? `<span>${small}</span>` : ""}</div>`;
     const ph = c.phrases || [];
     const to = curOfCity(c), rl = rateLine(c);
     setTimeout(fillRates, 0);
     return `
       <section class="row gk-row" aria-label="Good to know in ${esc(c.name)}">
-        <div class="row-h"><h2>Good to know</h2><span>${esc(c.lang)}</span></div>
-        <div class="rail">
+        <div class="row-h"><h2>Good to know</h2></div>
+        <div class="gk-list">
           ${transitCardHTML(c)}
-          ${ph.length ? `<button class="gk gk-say" data-gk="say" data-city="${c.id}"><small>Say it in ${esc(c.lang)}</small><b>${esc(ph[0][1])}</b><span>${esc(ph[0][0])} · ${ph.length} phrases ›</span></button>` : ""}
-          <button class="gk gk-money" data-gk="money" data-city="${c.id}"><small>Money</small><b>${esc(curName(to))}</b><span data-rate="${c.id}">${esc(rl.text)}</span></button>
-          <a class="gk gk-sos" href="tel:${sosNum}"><small>Emergency</small><b>${esc(c.sos)}</b><span>${esc(c.sosNote || "Police, ambulance, fire.")} Tap to call.</span></a>
+          ${ph.length ? `<button class="gk gk-say" data-gk="say" data-city="${c.id}"><i class="gk-ic">${ICON.talk}</i><span class="gk-t"><small>Say it in ${esc(c.lang)}</small><b>${esc(ph[0][1])}</b><span>${esc(ph[0][0])} and ${ph.length - 1} more</span></span>${ICON.go}</button>` : ""}
+          <button class="gk gk-money" data-gk="money" data-city="${c.id}"><i class="gk-ic">${ICON.money}</i><span class="gk-t"><small>Money</small><b>${esc(curName(to))}</b><span data-rate="${c.id}">${esc(rl.text)}</span></span>${ICON.go}</button>
+          <a class="gk gk-sos" href="tel:${sosNum}"><i class="gk-ic">${ICON.phone}</i><span class="gk-t"><small>Emergency</small><b>${esc(c.sos)}</b><span>${esc(c.sosNote || "Police, ambulance, fire.")} Tap to call.</span></span></a>
         </div>
       </section>`;
   }
@@ -1656,7 +1705,7 @@
 
   /* ---------- Home ---------- */
   /* ---------------- My city: the city you're in right now ----------------
-     Follows the phone's location (once allowed): in a WanderQuest city it shows that city; otherwise
+     Follows the phone's location (once allowed): in one of the app's cities it shows that city; otherwise
      your home city. You can also pick a city by hand ("Change"). Kept on this device only
      (localStorage "wanderquest.here"), not synced: it's about where this phone is. */
   const HERE_KEY = "wanderquest.here", HERE_FRESH_MS = 3 * 86400000, POS_FRESH_MS = 5 * 60000;
@@ -1693,7 +1742,7 @@
     setTab("home");
     const home = CITIES[p.city];
     const cur = currentCity(), c = cur.c || home, away = c.id !== home.id;
-    document.title = `${c.name} · WanderQuest`;
+    document.title = `${c.name} · Track My Travel`;
     const initials = (((p.first || "")[0] || "") + ((p.last || "")[0] || "")).toUpperCase();
     const when = p.mode === "study" ? "Studying abroad"
       : (p.tripFrom ? shortDay(p.tripFrom) + (p.tripTo ? " – " + shortDay(p.tripTo) : "") : "Traveling");
@@ -1703,7 +1752,7 @@
     const posHere = lastPos && Date.now() - lastPos.ts < POS_FRESH_MS && cityAt(lastPos.lat, lastPos.lng) === c ? lastPos : null;
     const places = c.spots.map(s => ({ s, d: posHere ? distanceM(posHere.lat, posHere.lng, s.lat, s.lng) : null }))
       .sort((a, b) => (a.d != null && b.d != null ? a.d - b.d : 0) || (!!state.visits[a.s.id] - !!state.visits[b.s.id]));
-    const how = { gps: "From your location", chosen: "You chose this city", home: "Your home city", away: "You're not in a WanderQuest city, so this is home" }[cur.how];
+    const how = { gps: "From your location", chosen: "You chose this city", home: "Your home city", away: "You're not in one of our cities, so this is home" }[cur.how];
     const opts = `<option value="">Follow my location</option>` + CITY_LIST.slice().sort((a, b) => a.name.localeCompare(b.name))
       .map(x => `<option value="${x.id}"${cur.how === "chosen" && x.id === c.id ? " selected" : ""}>${esc(x.name)}, ${esc(x.country)}</option>`).join("");
 
@@ -1729,7 +1778,7 @@
         <div id="follow-slot"></div>
         ${hs.nextUp}
         <section class="row">
-          <div class="row-h"><h2>${posHere ? "Near you" : `Places in ${esc(c.name)}`}</h2><span class="row-btns"><button class="row-add" id="mc-day">Plan a day</button><a href="#/city/${c.id}">See all</a></span></div>
+          <div class="row-h"><h2>${posHere ? "Near you" : "Places to see"}</h2><a href="#/city/${c.id}">See all</a></div>
           <div class="rail">${places.map(({ s, d }) => {
             const v = state.visits[s.id];
             return `
@@ -1741,6 +1790,7 @@
               </button>
               ${saveBtn(s)}
             </div>`; }).join("")}</div>
+          <div class="mc-acts"><button class="btn line" id="mc-day">${ICON.walk} Plan a day</button>${hasSpots(c) ? "" : `<button class="btn line" id="ms-add">${ICON.plus} Add your own spot</button>`}</div>
         </section>
         ${friendsHereHTML(c)}
         ${mySpotsHTML(c)}
@@ -1836,13 +1886,12 @@
         </section>`,
       wishlist: wish.length ? `
         <section class="row">
-          <div class="row-h"><h2>Your wishlist</h2><a href="#/travel">Plan a trip</a></div>
+          <div class="row-h"><h2>Your wishlist</h2><a href="#/travel/">Compare trips</a></div>
           <div class="rail">${wish.map(x => cityCard(x, `${kmBetween(c, x)} km away`)).join("")}</div>
         </section>` : "",
       saved: savedCities.length ? `
         <section class="row">
           <div class="row-h"><h2>Saved places</h2><button class="row-add" data-addplaces>${ICON.plus} Add places</button></div>
-          <p class="row-note">${saved.length} in ${savedCities.length} ${savedCities.length === 1 ? "city" : "cities"}</p>
           <div class="rail rail-saved">${savedCities.map(savedCityCard).join("")}
             <button class="sc sc-add" data-addplaces>${ICON.plus}<b>Add more places</b><span>Search every city</span></button></div>
         </section>` : "",
@@ -1991,7 +2040,7 @@
 
   function viewExplore() {
     setTab("explore");
-    document.title = "Explore · WanderQuest";
+    document.title = "Explore · Track My Travel";
     const h = homeCity();
     // The first time Explore opens, show just your home city's region (the whole world at once is a lot);
     // "Everywhere" is one tap away, and whatever you pick stays while the app is open.
@@ -2006,11 +2055,10 @@
       <div class="v2 xpage">
         <header class="xhead">
           <h1>Explore</h1>
-          <p class="xsub">${nCities} cities in ${DATA.countries.length} countries. Tap a pin or a country.</p>
-          <div class="xsearch">
+                    <div class="xsearch">
             <label class="osearch"><span class="visually-hidden">Search cities and places</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-              <input id="x-q" type="search" placeholder="Search cities and places" autocomplete="off"
+              <input id="x-q" type="search" placeholder="Search ${nCities} cities and their places" autocomplete="off"
                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="x-sug"></label>
             <ul id="x-sug" class="xsug" role="listbox" aria-label="Suggestions" hidden></ul>
           </div>
@@ -2025,20 +2073,21 @@
           <div id="xmap" class="xmap"><p class="xmap-msg">Loading map…</p></div>
           <p class="xstats" id="xstats" aria-live="polite"></p>
           <div class="xpeek" id="xpeek" hidden></div>
+          <details class="fold xkey"><summary>Map key and tips</summary>
           <ul class="xlegend" aria-label="Map key">
             <li><i class="mk-key is-been">${ICON.check}</i>Visited city</li>
             <li><i class="mk-key is-country"></i>Visited country</li>
             <li><i class="mk-key is-wish"></i>On your list</li>
             ${h ? `<li><i class="mk-key is-home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5L12 5l8 6.5V20h-5.5v-5h-5v5H4z"/></svg></i>Home</li>` : ""}
           </ul>
-          <p class="xhint">Drag or swipe with two fingers to move, pinch to zoom. Tap a country to tick it off.</p>
+          <p class="xhint">Drag to move, pinch to zoom. Tap a pin to open a city, or a country to tick it off.</p></details>
         </section>
 
         <div id="x-regions">${REGIONS.map(r => {
           const cos = r.countries.map(id => COUNTRY[id]).filter(Boolean).sort((a, b) => wishCo(b.id) - wishCo(a.id)); // wishlist first
           const nc = cos.reduce((n, co) => n + co.cities.length, 0);
           return `<section class="row xreg" data-region="${r.id}">
-            <div class="row-h"><h2>${esc(r.name)}</h2><span>${cos.length} ${cos.length === 1 ? "country" : "countries"} · ${nc} ${nc === 1 ? "city" : "cities"}</span></div>
+            <div class="row-h"><h2>${esc(r.name)}</h2><span>${nc} ${nc === 1 ? "city" : "cities"}</span></div>
             <div class="rail">${cos.map(countryCard).join("")}</div>
           </section>`; }).join("")}
         </div>
@@ -2061,7 +2110,7 @@
     // --- visited counter (also refreshed after ticking a country) ---
     const paintStats = () => {
       const nCo = visitedCountries().size, nCi = totals().cities.size;
-      $("#xstats").innerHTML = `<b>${nCo}</b> of ${DATA.countries.length} countries · <b>${nCi}</b> ${nCi === 1 ? "city" : "cities"} visited`;
+      $("#xstats").innerHTML = `<b>${nCo}</b> of ${DATA.countries.length} countries · <b>${nCi}</b> ${nCi === 1 ? "city" : "cities"}`;
     };
     paintStats();
     let restyleCountries = () => {};
@@ -2169,22 +2218,23 @@
         if (xmap !== map) return;
         const mine = f => !!f.properties.id;
         const style = f => !mine(f)
-          ? { fillColor: "#e9ecf1", fillOpacity: 1, color: "#c4cbd7", weight: 0.8, opacity: 1 }
+          ? { fillColor: cssVar("--land-other"), fillOpacity: 1, color: cssVar("--land-other-line"), weight: 0.8, opacity: 1 }
           : visitedCountries().has(f.properties.id)
-            ? { fillColor: "#cdeadb", fillOpacity: 1, color: "#17845b", weight: 1.4, opacity: 1 }
-            : { fillColor: "#ffffff", fillOpacity: 1, color: "#9ea9ba", weight: 1, opacity: 1 };
-        L.geoJSON({ type: "FeatureCollection", features: geo.features.filter(f => !mine(f)) }, { style, interactive: false }).addTo(map);
+            ? { fillColor: cssVar("--land-been"), fillOpacity: 1, color: cssVar("--stamp"), weight: 1.4, opacity: 1 }
+            : { fillColor: cssVar("--land"), fillOpacity: 1, color: cssVar("--land-line"), weight: 1, opacity: 1 };
+        const others = L.geoJSON({ type: "FeatureCollection", features: geo.features.filter(f => !mine(f)) }, { style, interactive: false }).addTo(map);
         const layer = L.geoJSON({ type: "FeatureCollection", features: geo.features.filter(mine) }, {
           style,
           onEachFeature: (f, l) => {
             const co = COUNTRY[f.properties.id]; if (!co) return;
             l.bindTooltip(co.name, { sticky: true, direction: "top", className: "co-tip" });
             l.on("click", ev => { L.DomEvent.stopPropagation(ev); peek.hidden = true; openCountry(co.id); });
-            l.on("mouseover", () => { l.setStyle({ weight: 2.4, color: "#172033" }); l.bringToFront(); });
+            l.on("mouseover", () => { l.setStyle({ weight: 2.4, color: cssVar("--ink") }); l.bringToFront(); });
             l.on("mouseout", () => layer.resetStyle(l));
           }
         }).addTo(map);
         restyleCountries = () => layer.setStyle(style);
+        onTheme = () => { if (xmap === map) { others.setStyle(style); layer.setStyle(style); } else onTheme = null; };
         geo.features.forEach(f => {
           const pr = f.properties; if (pr.lx == null) return;
           const name = pr.id ? (COUNTRY[pr.id] || {}).name : pr.name;
@@ -2264,8 +2314,8 @@
         if (!here) return toast("Couldn't find your location. Check that it's allowed for this site.");
         if (meDot) meDot.remove();
         meDot = L.layerGroup([
-          L.circleMarker([here.lat, here.lng], { radius: 16, stroke: false, fillColor: "#2557d6", fillOpacity: 0.18, interactive: false }),
-          L.circleMarker([here.lat, here.lng], { radius: 7, color: "#ffffff", weight: 3, fillColor: "#2557d6", fillOpacity: 1, interactive: false })
+          L.circleMarker([here.lat, here.lng], { radius: 16, stroke: false, fillColor: "#0b7f86", fillOpacity: 0.18, interactive: false }),
+          L.circleMarker([here.lat, here.lng], { radius: 7, color: "#ffffff", weight: 3, fillColor: "#0b7f86", fillOpacity: 1, interactive: false })
         ]).addTo(map);
         map.flyTo([here.lat, here.lng], Math.max(map.getZoom(), 6), { duration: still ? 0 : 0.8 });
         const c = cityAt(here.lat, here.lng);
@@ -2350,7 +2400,7 @@
     const c = CITIES[id];
     if (!c) return go("#/explore");
     setTab("explore");
-    document.title = `${c.name} · WanderQuest`;
+    document.title = `${c.name} · Track My Travel`;
     const h = homeCity();
     const seen = cityProgress(c).n;
     const types = Object.keys(TYPES).filter(t => c.spots.some(x => x.type === t));
@@ -2367,8 +2417,9 @@
           </div>
         </header>
         ${h && h.id !== c.id ? `<div class="city-tick" id="city-tick">${cityTickHTML(c)}</div>` : ""}
-        ${h && h.id !== c.id ? `<a class="cta" href="#/travel/${c.id}" data-from="${h.id}">Getting to ${esc(c.name)}</a>` : ""}
-        <div class="city-tools"><button class="btn line" id="day-plan">Plan a day here</button>${offlineBtnHTML(c)}</div>
+        <div class="city-tools">
+          ${h && h.id !== c.id ? `<a class="ctool is-main" href="#/travel/${c.id}" data-from="${h.id}" aria-label="Getting to ${esc(c.name)}">${ICON.train}<b>Getting there</b></a>` : ""}
+          <button class="ctool" id="day-plan">${ICON.walk}<b>Plan a day</b></button>${offlineBtnHTML(c)}</div>
         ${goodToKnow(c, !h || h.id !== c.id)}
         <div class="row-h city-places-h"><h2>Places in ${esc(c.name)}</h2></div>
         ${types.length > 1 ? `<div class="ftabs" role="group" aria-label="Show">
@@ -2402,6 +2453,7 @@
   const COVER_CITIES = ["budapest", "barcelona", "paris", "london", "rome", "cairo"];
   // Home city first, then the six (without repeating home): 6 slides, or 7 when home isn't one of them.
   const coverCities = home => [home && home.id, ...COVER_CITIES].filter((id, i, a) => id && CITIES[id] && a.indexOf(id) === i);
+  let passTab = "stamps"; // Passport shows your stamps and places, or your journal; kept while the app is open
   function viewJournal() {
     const p = state.profile || {};
     if (!CITIES[p.city]) { // saved city isn't in the app (old backup): ask for it again, keep everything else
@@ -2409,11 +2461,13 @@
       return go("#/welcome/edit");
     }
     setTab("journal");
-    document.title = "Passport · WanderQuest";
+    document.title = "Passport · Track My Travel";
     const home = CITIES[p.city];
-    const seenHere = cityProgress(home).n;
     const when = p.mode === "study" ? "Studying abroad"
       : (p.tripFrom ? shortDay(p.tripFrom) + (p.tripTo ? " – " + shortDay(p.tripTo) : "") : "Traveling");
+    // One prompt at a time, so the page never opens on a pile of cards: last month's recap, else the phone card,
+    // else arrival stamps (filled in below, once we know whether location is allowed).
+    const prompt = recapNudgeHTML() || phoneCardHTML();
     const stampInfo = allStamps();
     const stamped = new Map([...stampInfo].map(([cid, v]) => [cid, v.ts]));
     const proven = provenPlaces();
@@ -2461,7 +2515,7 @@
           const top = got.slice().sort((a, b) => stamped.get(b) - stamped.get(a));
           const pile = top.slice(0, 3).reverse(); // drawn back to front, newest last (on top)
           return `
-          <button class="cstack" ${got.length ? `data-stack="${co.id}"` : `data-country="${co.id}"`} style="--acc:${co.color || "#172033"}" aria-label="${esc(co.name)}: ${got.length} of ${co.cities.length} ${co.cities.length === 1 ? "city stamp" : "city stamps"}. ${got.length ? "Show stamps" : "Add a city"}">
+          <button class="cstack" ${got.length ? `data-stack="${co.id}"` : `data-country="${co.id}"`} style="--acc:${co.color || "#0b4f55"}" aria-label="${esc(co.name)}: ${got.length} of ${co.cities.length} ${co.cities.length === 1 ? "city stamp" : "city stamps"}. ${got.length ? "Show stamps" : "Add a city"}">
             <span class="cstack-pile" data-n="${pile.length}" aria-hidden="true">${pile.length ? pile.map((id, k) => `<span class="cstack-s">${stampSVG(CITIES[id], true, stampInfo.get(id).proved ? { date: stampDate(stamped.get(id)) } : {})}</span>`).join("")
               : `<span class="cstack-empty">Add a city</span>`}</span>
             <span class="cstack-name"><span aria-hidden="true">${co.flag}</span> ${esc(co.name)}</span>
@@ -2472,7 +2526,7 @@
       const e = countries.find(x => x.co.id === coId); if (!e) return;
       const { co, got } = e;
       const list = got.slice().sort((a, b) => stamped.get(b) - stamped.get(a));
-      openSheet(`<div class="cfan" style="--acc:${co.color || "#172033"}">
+      openSheet(`<div class="cfan" style="--acc:${co.color || "#0b4f55"}">
           <h2 id="sheet-title" tabindex="-1"><span aria-hidden="true">${co.flag}</span> ${esc(co.name)}</h2>
           <p class="cfan-sub">${got.length} of ${co.cities.length} ${co.cities.length === 1 ? "city" : "cities"} stamped</p>
           <div class="cfan-grid">${list.map((id, k) => `<div class="cfan-i" style="--k:${k}">${stampLink(id)}</div>`).join("")}</div>
@@ -2489,15 +2543,12 @@
           <div class="pcover-show" data-n="${coverList.length}" aria-hidden="true">${coverList.map((id, i) => `<img class="pcover-slide" style="--i:${i}" src="${esc(bigPhoto(cityPhoto(CITIES[id])))}" alt=""${i ? ' loading="lazy"' : ""}>`).join("")}</div>
           <div class="pcover-who">
             <button class="pcover-av" id="open-settings" ${meStyle()} aria-label="Your account and settings">${esc(initials)}</button>
-            <div><span>Passport</span></div>
+            <span class="pcover-t">Passport</span>
+            ${stamped.size || beenCo.size ? `<button class="pcover-share" id="share-pass" aria-label="Share my passport">${ICON.share}Share</button>` : ""}
           </div>
           <div class="pcover-home">
             <h1 class="pcover-name">${esc([p.first, p.last].filter(Boolean).join(" ") || "Traveler")}</h1>
             <p>${home.flag} ${esc(home.name)}, ${esc(home.country)} · ${esc(when)}</p>
-            <div class="hero-progress" aria-label="${seenHere} of ${home.spots.length} places in ${esc(home.name)} visited">
-              <span class="hp-bar"><i style="width:${Math.round(seenHere / home.spots.length * 100)}%"></i></span>
-              <span>${seenHere} of ${home.spots.length} places in ${esc(home.name)} visited</span>
-            </div>
           </div>
 
           <div class="pcover-stats">
@@ -2505,31 +2556,36 @@
             <div><b>${beenCo.size}</b><span>${beenCo.size === 1 ? "country" : "countries"}</span></div>
             <div><b>${placesN}</b><span>${placesN === 1 ? "place" : "places"}</span></div>
           </div>
-          <div class="pcover-acts"><button class="pcover-share pcover-add" id="cover-photos">${ICON.camera}Add photos</button>${stamped.size || beenCo.size ? `<button class="pcover-share" id="share-pass">${ICON.share || ""}Share my passport</button>` : ""}</div>
+          <div class="pcover-acts"><button class="pcover-share pcover-add" id="cover-photos">${ICON.camera}Add photos</button></div>
         </header>
         ${semesterCardHTML("passport")}
-        ${phoneCardHTML()}
-        ${recapNudgeHTML()}
-        ${favSection}
+        ${prompt}
         <div id="arrive-slot"></div>
+        ${viewTabs("Your passport", [["stamps", "Stamps"], ["journal", "Journal"]], passTab)}
+        <div ${panelAttrs("stamps", passTab)}>
         <section class="row">
           <div class="row-h"><h2>Countries and stamps</h2><span>${beenCo.size} of ${DATA.countries.length}</span></div>
           ${countryList}
         </section>
         ${placesVisitedHTML()}
+        </div>
+        <div ${panelAttrs("journal", passTab)}>
+        ${favSection}
+        <section class="row" id="journal">
+          <div class="row-h"><h2>Journal</h2><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></div>
+          ${jMems.length ? `<div id="j-body">${journalBodyHTML(jMems)}</div>`
+            : `<button class="first-mem" id="first-memory"><span class="first-mem-ic">${ICON.camera}</span><b>Add your first photos</b><span>Each photo is placed where it was taken. After a trip, make a catalog to download or share.</span></button>`}
+        </section>
+        ${recapCardHTML()}
+        </div>
         ${!user && (Object.keys(state.visits).length || state.memories.length) ? `
         <button class="safe-nudge" id="nudge-acct">
           <b>Your passport is only on this phone</b>
           <span>Create a free account so your stamps and photos are safe if you lose it.</span>
           <em class="safe-go">Create a free account ›</em>
         </button>` : ""}
-        ${recapCardHTML()}
-        <section class="row" id="journal">
-          <div class="row-h"><h2>Journal</h2><button class="pill-btn" id="add-memory">${ICON.plus} Note</button></div>
-          ${jMems.length ? `<div id="j-body">${journalBodyHTML(jMems)}</div>`
-            : `<button class="first-mem" id="first-memory"><span class="first-mem-ic">${ICON.camera}</span><b>Add your first photos</b><span>Each photo is placed where it was taken. After a trip, make a catalog to download or share.</span></button>`}
-        </section>
       </div>`;
+    bindTabs(main, id => { passTab = id; });
     hydratePhotos(main);
     $("#add-memory").onclick = () => openMemoryEditor();
     bindSemester(main);
@@ -2549,12 +2605,12 @@
     const share = $("#share-pass");
     if (share) share.onclick = async () => {
       const nCo = beenCo.size;
-      const text = `My WanderQuest passport: ${stamped.size} ${stamped.size === 1 ? "stamp" : "stamps"} in ${nCo} ${nCo === 1 ? "country" : "countries"}` +
+      const text = `My travel passport: ${stamped.size} ${stamped.size === 1 ? "stamp" : "stamps"} in ${nCo} ${nCo === 1 ? "country" : "countries"}` +
         ". " +
         countries.map(({ co, got }) => `${co.flag} ${got.length ? got.map(id => CITIES[id].name).join(", ") : co.name}`).join("  ");
       const url = location.origin + location.pathname;
       try {
-        if (navigator.share) await navigator.share({ title: "My WanderQuest passport", text, url });
+        if (navigator.share) await navigator.share({ title: "My travel passport", text, url });
         else { await navigator.clipboard.writeText(text + " " + url); toast("Copied. Paste it into a message."); }
       } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share right now."); }
     };
@@ -2564,11 +2620,10 @@
     geoPermission().then(st => {
       const slot = $("#arrive-slot"); if (!slot || !document.body.contains(slot)) return;
       if (st === "granted") { checkArrival(); return; }
-      slot.innerHTML = st === "denied"
-        ? `<p class="arrive-off">Arrival stamps are off because location is blocked for this site. Turn it on in your browser's site settings to collect stamps when you arrive.</p>`
-        : `<button class="arrive-card" id="arrive-on">
+      if (st === "denied" || prompt) return; // blocked: Settings says how to turn it on
+      slot.innerHTML = `<button class="arrive-card" id="arrive-on">
             <span class="arrive-ic">${ICON.pin}</span>
-            <span><b>Unlock stamps when you arrive</b><small>Allow your location and a city's stamp unlocks the moment you get there. It's only checked while WanderQuest is open.</small></span>
+            <span><b>Unlock stamps when you arrive</b><small>Allow your location and a city's stamp unlocks the moment you get there. It's only checked while Track My Travel is open.</small></span>
           </button>`;
       const on = $("#arrive-on"); if (on) on.onclick = () => checkArrival(true);
     });
@@ -2640,7 +2695,7 @@
       const fav = m.fav ? `<span class="tile-fav" aria-label="Favorite">${ICON.heart || "♥"}</span>` : "";
       return m.photoId
         ? `<button class="tile ${size}" data-memory="${m.id}"><img data-photo="${m.photoId}" alt="">${m.videoId ? `<i class="play" aria-label="Video">${ICON.play}</i>` : ""}${tick}${fav}${cap}</button>`
-        : `<button class="tile no-photo ${size}" data-memory="${m.id}" style="--acc:${m.cityId && CITIES[m.cityId] ? CITIES[m.cityId].accent : "#172033"}">
+        : `<button class="tile no-photo ${size}" data-memory="${m.id}" style="--acc:${m.cityId && CITIES[m.cityId] ? CITIES[m.cityId].accent : "#0b4f55"}">
             <span class="tile-quote" aria-hidden="true">“</span>
             ${m.caption ? `<span class="tile-note">${esc(m.caption)}</span>` : ""}${tick}${cap}</button>`;
     }).join("");
@@ -2668,10 +2723,10 @@
   const sharingOf = sec => (state.sharing && state.sharing[sec] === "friends") ? "friends" : "me";
   let social = { uid: null, loaded: false, loading: null, profile: null, friends: [], incoming: [], outgoing: [], shared: {}, err: false };
   const resetSocial = () => { social = { uid: null, loaded: false, loading: null, profile: null, friends: [], incoming: [], outgoing: [], shared: {}, err: false }; };
-  const netMsg = "Couldn't reach WanderQuest. Check your connection and try again.";
+  const netMsg = "Couldn't reach Track My Travel. Check your connection and try again.";
 
   const initialsOf = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
-  const avatarHTML = (name, color, cls) => `<span class="av ${cls || ""}" style="--me:${/^#[0-9a-f]{6}$/i.test(color || "") ? color : "#4a5466"}" aria-hidden="true">${esc(initialsOf(name))}</span>`;
+  const avatarHTML = (name, color, cls) => `<span class="av ${cls || ""}" style="--me:${/^#[0-9a-f]{6}$/i.test(color || "") ? color : "#435e60"}" aria-hidden="true">${esc(initialsOf(name))}</span>`;
   const isoOfCountry = co => co && co.flag ? [...co.flag].map(ch => String.fromCharCode(ch.codePointAt(0) - 0x1F1E6 + 65)).join("") : "";
   const regionOf = coId => REGIONS.find(r => r.countries.includes(coId));
 
@@ -2974,16 +3029,16 @@
   }
   const inviteLink = () => `${location.origin}${location.pathname}#/friends/add/${social.profile.username}`;
   async function shareInvite() {
-    const url = inviteLink(), text = `Add me on WanderQuest: my username is @${social.profile.username}`;
+    const url = inviteLink(), text = `Add me on Track My Travel: my username is @${social.profile.username}`;
     try {
-      if (navigator.share) await navigator.share({ title: "Add me on WanderQuest", text, url });
+      if (navigator.share) await navigator.share({ title: "Add me on Track My Travel", text, url });
       else { await navigator.clipboard.writeText(text + " " + url); toast("Invite link copied"); }
     } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share right now."); }
   }
   let friendsAddName = "";
   function viewFriends(arg, arg2) {
     setTab("friends");
-    document.title = "Friends · WanderQuest";
+    document.title = "Friends · Track My Travel";
     if (arg === "add" && arg2) { friendsAddName = decodeURIComponent(arg2).toLowerCase(); try { sessionStorage.setItem("wanderquest.invite", friendsAddName); } catch (e) {} }
     if (!friendsAddName) { try { friendsAddName = sessionStorage.getItem("wanderquest.invite") || ""; } catch (e) {} }
     const head = sub => `<header class="fhead"><h1>Friends</h1><p>${sub}</p></header>`;
@@ -3141,7 +3196,7 @@
     const coTiles = (key, cityIds, extraCos = []) => {
       const g = byCo(cityIds); extraCos.filter(i => COUNTRY[i] && !g.has(i)).forEach(i => g.set(i, []));
       return `<div class="fco-grid">${[...g.entries()].sort((x, y) => y[1].length - x[1].length || COUNTRY[x[0]].name.localeCompare(COUNTRY[y[0]].name)).map(([co, list]) =>
-        `<button class="fco" data-fco="${key}:${co}" style="--acc:${COUNTRY[co].color || "#172033"}"><span class="fco-flag" aria-hidden="true">${COUNTRY[co].flag}</span><b>${esc(COUNTRY[co].name)}</b><small>${list.length ? `${list.length} ${list.length === 1 ? "city" : "cities"}` : "Country"} ›</small></button>`).join("")}</div>`;
+        `<button class="fco" data-fco="${key}:${co}" style="--acc:${COUNTRY[co].color || "#0b4f55"}"><span class="fco-flag" aria-hidden="true">${COUNTRY[co].flag}</span><b>${esc(COUNTRY[co].name)}</b><small>${list.length ? `${list.length} ${list.length === 1 ? "city" : "cities"}` : "Country"} ›</small></button>`).join("")}</div>`;
     };
     const groups = { been: t ? t.cities || [] : [], wish: sh.wishlist && Array.isArray(sh.wishlist.cities) ? sh.wishlist.cities : [] };
     const nothing = !a && !t && !items.length && !(sh.wishlist && (sh.wishlist.cities || []).length) && !(sh.spots && (sh.spots.list || []).length);
@@ -3197,7 +3252,7 @@
           <button class="btn danger" id="fp-block">Block ${esc(first)}</button>
         </div>`}
       </div>`;
-    document.title = `${prof.display_name} · WanderQuest`;
+    document.title = `${prof.display_name} · Track My Travel`;
     hydratePhotos(main);
     main.querySelectorAll("[data-country]").forEach(b => b.onclick = () => openCountry(b.dataset.country));
     const img = x => self ? `data-photo="${esc(x.id)}"` : `src="${esc(photoUrls[x.id])}"`;
@@ -3328,7 +3383,7 @@
     const p = PAY[c.id], t = TRANSIT[c.id]; if (!p && !t) return "";
     const big = p ? PAY_HEAD[p.how] : t.card;
     const small = p ? (t ? `Student pass: ${t.card}` : "How to pay for a ride") : t.who;
-    return `<button class="gk gk-transit${p ? " pay-" + p.how : ""}" data-transit="${c.id}"><small>Getting around</small><b>${esc(big)}</b><span>${esc(small)} ›</span></button>`;
+    return `<button class="gk gk-transit${p ? " pay-" + p.how : ""}" data-transit="${c.id}"><i class="gk-ic">${ICON.train}</i><span class="gk-t"><small>Getting around</small><b>${esc(big)}</b><span>${esc(small)}</span></span>${ICON.go}</button>`;
   }
   function openTransit(id) {
     const p = PAY[id], t = TRANSIT[id], c = CITIES[id]; if (!c || (!p && !t)) return;
@@ -3354,13 +3409,15 @@
   /* ---------- Your own spots ---------- */
   const SPOT_CATS = [["cafe", "Café"], ["food", "Food"], ["study", "Study spot"], ["shop", "Shop"], ["laundry", "Laundry"], ["health", "Health"], ["night", "Night out"], ["other", "Other"]];
   const spotCat = k => (SPOT_CATS.find(x => x[0] === k) || SPOT_CATS[7])[1];
+  const hasSpots = c => (state.mySpots || []).some(s => s.cityId === c.id);
   function mySpotsHTML(c) {
     const list = (state.mySpots || []).filter(s => s.cityId === c.id);
+    if (!list.length) return ""; // none yet: "Add your own spot" sits under the places instead of an empty section
     return `<section class="row">
         <div class="row-h"><h2>Your spots</h2><button class="row-add" id="ms-add">${ICON.plus} Add a spot</button></div>
-        <p class="row-note">${list.length ? `Your own places in ${esc(c.name)}. Only you see them${sharingOf("spots") === "friends" ? ", and your friends" : ""}.` : `The café you study in, a cheap dinner, the laundromat: keep your own places in ${esc(c.name)} here.`}</p>
-        ${list.length ? `<div class="ms-list">${list.map(s => `
-          <button class="ms" data-myspot="${s.id}"><span class="ms-cat">${esc(spotCat(s.cat))}</span><b>${esc(s.name)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</button>`).join("")}</div>` : ""}
+        <p class="row-note">Your own places in ${esc(c.name)}. ${sharingOf("spots") === "friends" ? "You and your friends see them." : "Only you see them."}</p>
+        <div class="ms-list">${list.map(s => `
+          <button class="ms" data-myspot="${s.id}"><span class="ms-cat">${esc(spotCat(s.cat))}</span><b>${esc(s.name)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ""}</button>`).join("")}</div>
       </section>`;
   }
   function openMySpot(id, cityId) {
@@ -3418,9 +3475,8 @@
   function offlineBtnHTML(c) {
     if (!("caches" in window)) return "";
     const at = readOffline()[c.id];
-    return `<button class="off-btn${at ? " is-on" : ""}" id="off-btn" data-offline="${c.id}" aria-pressed="${!!at}">
-      ${at ? ICON.check : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'}
-      <span><b>${at ? `${esc(c.name)} is saved for offline` : `Save ${esc(c.name)} for offline`}</b><small>${at ? "Its places, photos and phrases work without a connection. Tap to remove." : "Places, photos and phrases, for trains and old towns with no signal."}</small></span></button>`;
+    return `<button class="ctool off-btn${at ? " is-on" : ""}" id="off-btn" data-offline="${c.id}" aria-pressed="${!!at}" title="Places, photos and phrases, for trains and old towns with no signal">
+      ${at ? ICON.check : ICON.down}<b>${at ? "Saved offline" : "Save offline"}</b><small>${at ? "Tap to remove" : ""}</small></button>`;
   }
   async function toggleOffline(c, btn) {
     const map = readOffline();
@@ -3613,16 +3669,12 @@
         <div class="sem-bar" role="img" aria-label="${Math.round(day / totalDays * 100)}% of your ${word} done"><i style="width:${Math.min(100, Math.round(day / totalDays * 100))}%"></i></div>
         <p class="sem-sub">${left} ${left === 1 ? "day" : "days"} left · until ${esc(fmt(b))}</p>
         </div><div class="sem-r">
-        ${ws.length ? `<div class="sem-stats">
-          <div><b>${ws.length}</b><span>${ws.length === 1 ? "weekend" : "weekends"} left</span></div>
-          <div><b>${planned + withFr}</b><span>planned</span></div>
-          <div><b>${free}</b><span>free</span></div></div>` : ""}
+        ${ws.length && where === "trips" ? `<p class="sem-count"><b>${ws.length}</b> ${ws.length === 1 ? "weekend" : "weekends"} left · <b>${planned + withFr}</b> planned · <b>${free}</b> free</p>` : ""}
         ${next ? `<button class="sem-next sem-${next.s.kind}" data-semwk="${next.w.sat}">
           <small>${today.getDay() === 6 || today.getDay() === 0 ? "This weekend" : "Next weekend"} · ${esc(wkLabel(next.w))}</small>
           <b>${nextLine}</b>
-          ${ideas.length ? `<span>Ideas: ${ideas.map(x => `${esc(x.c.name)} (${x.km.toLocaleString()} km)`).join(", ")}</span>` : `<span>Tap to change</span>`}
+          <span>${ideas.length ? `Close by: ${ideas.map(x => esc(x.c.name)).join(", ")}` : "Tap to change"}</span>${ICON.go}
         </button>` : ""}
-        <a class="btn line block" href="#/weekends">Plan your weekends</a>
       </div></section>`;
   }
   // Wire the card wherever it's drawn (Passport, Trips).
@@ -3654,7 +3706,7 @@
   }
   function viewWeekends() {
     setTab("travel");
-    document.title = "Your weekends · WanderQuest";
+    document.title = "Your weekends · Track My Travel";
     const r = termRange(), p = state.profile || {};
     if (user && !social.tripsLoaded) loadTrips().then(() => { if (/^#\/weekends/.test(location.hash)) viewWeekends(); });
     const termForm = `<form class="recap-dates wk-term" id="wk-term">
@@ -3662,18 +3714,19 @@
         <label>${p.mode === "travel" ? "Trip ends" : "Term ends"}<input type="date" id="wk-b" value="${esc((r || {}).end || "")}" required></label>
         <button class="btn primary" type="submit">Save</button></form>`;
     const ws = weekendsList();
+    const firstFree = ws.find(w => weekendStatus(w).kind === "free"); // ideas once, not on every row
     main.innerHTML = `
       <div class="v2 rpage">
         <header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Your weekends</h1>
           <p>${r ? `Every weekend until ${esc(dayFromIso(r.end).toLocaleDateString(undefined, { day: "numeric", month: "long" }))}. Tap one to plan it.` : "Add your term dates to see every weekend you have left."}</p></header>
-        <div class="rtools">${termForm}</div>
+        <div class="rtools">${r ? `<details class="fold"><summary>Change your dates</summary>${termForm}</details>` : termForm}</div>
         ${r && !ws.length ? `<p class="row-note">No weekends left in these dates.</p>` : ""}
         <ol class="wk-list">${ws.map(w => {
-          const st = weekendStatus(w), ideas = st.kind === "free" ? weekendIdeas() : [];
+          const st = weekendStatus(w), ideas = w === firstFree ? weekendIdeas() : [];
           return `<li><button class="wk wk-${st.kind}" data-wk="${w.sat}">
             <span class="wk-d">${esc(wkLabel(w))}</span>
             <span class="wk-s"><b>${st.kind === "trip" ? "With friends: " : st.kind === "plan" ? `${CITIES[st.cityId].flag} ` : ""}${esc(st.text)}</b>
-            ${st.kind === "free" && ideas.length ? `<small>Ideas: ${ideas.map(x => `${esc(x.c.name)} ${x.km.toLocaleString()} km`).join(" · ")}</small>` : ""}</span>
+            ${st.kind === "free" && ideas.length ? `<small>Close by: ${ideas.map(x => `${esc(x.c.name)} ${x.km.toLocaleString()} km`).join(" · ")}</small>` : ""}</span>
           </button></li>`; }).join("")}</ol>
       </div>`;
     $("#wk-term").onsubmit = e => {
@@ -3733,7 +3786,7 @@
       <section class="fcard">
         <div class="fh2-row"><h2 class="fh2">Trips with friends</h2><button class="btn primary" id="tr-new">${ICON.plus} Plan a trip</button></div>
         ${trips.length ? `<div class="flist">${trips.map(t => { const c = CITIES[t.city]; const n = (t.trip_members || []).length; return `
-          <a class="frow is-link" href="#/trip/${t.id}"><span class="trip-th" style="--acc:${c ? c.accent : "#172033"}">${c ? `<img src="${esc(cityPhoto(c))}" alt="">` : ""}</span>
+          <a class="frow is-link" href="#/trip/${t.id}"><span class="trip-th" style="--acc:${c ? c.accent : "#0b4f55"}">${c ? `<img src="${esc(cityPhoto(c))}" alt="">` : ""}</span>
             <span class="frow-t"><b>${esc(t.title)}</b><small>${t.start_date ? esc(tripDatesText(t)) : "No dates yet"} · ${n} ${n === 1 ? "person" : "people"}</small></span>
             <svg class="frow-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`; }).join("")}</div>`
         : `<p class="fnone">Pick a city and dates, add friends, and plan the places together.</p>`}
@@ -3780,7 +3833,7 @@
     });
   }
   async function viewTrip(id) {
-    setTab("friends");
+    setTab("travel");
     if (!user && !cloudChecked) { main.innerHTML = `<div class="v2 fpage"><p class="row-note" role="status">Loading…</p></div>`; await cloudReady; }
     if (!user) return go("#/friends");
     if (!social.loaded) await loadSocial();
@@ -3788,17 +3841,17 @@
     await loadTrips();
     if (!location.hash.startsWith("#/trip/" + id)) return;
     const t = (social.trips || []).find(x => x.id === id);
-    if (!t) { main.innerHTML = `<div class="v2 fpage"><header class="fhead"><a class="fback" href="#/friends">${ICON.back} Friends</a><h1>Trip not found</h1><p>It may have been deleted, or you're no longer on it.</p></header></div>`; return; }
+    if (!t) { main.innerHTML = `<div class="v2 fpage"><header class="fhead"><a class="fback" href="#/travel">${ICON.back} Trips</a><h1>Trip not found</h1><p>It may have been deleted, or you're no longer on it.</p></header></div>`; return; }
     const c = CITIES[t.city] || CITIES.paris, me = user.id, mine = t.created_by === me;
     const members = (t.trip_members || []).map(m => m.user_id);
     const places = (Array.isArray(t.places) ? t.places : []).filter(pid => SPOTS[pid] && SPOTS[pid].cityId === c.id);
     const addable = social.friends.filter(f => !members.includes(f.id));
-    document.title = `${t.title} · WanderQuest`;
+    document.title = `${t.title} · Track My Travel`;
     main.innerHTML = `
       <div class="v2" style="--acc:${c.accent}">
         <header class="hero hero-city">
           <img class="hero-img" src="${esc(bigPhoto(cityPhoto(c)))}" alt="">
-          <a class="hero-back" href="#/friends" aria-label="Back to Friends">${ICON.back}</a>
+          <a class="hero-back" href="#/travel" aria-label="Back to Trips">${ICON.back}</a>
           <div class="hero-text"><p class="hero-kicker">Trip with friends · ${esc(c.country)}</p><h1>${esc(t.title)}</h1>
             <p class="hero-sub">${t.start_date ? esc(tripDatesText(t)) : "No dates yet"}</p></div>
         </header>
@@ -3866,14 +3919,14 @@
       if (!confirm(`Delete ${t.title} for everyone on it? This can't be undone.`)) return;
       const { error } = await sbc.from("trips").delete().eq("id", id);
       if (error) { toast(netMsg); return; }
-      await loadTrips(); go("#/friends"); toast("Trip deleted");
+      await loadTrips(); go("#/travel"); toast("Trip deleted");
     };
     const leave = $("#tp-leave");
     if (leave) leave.onclick = async () => {
       if (!confirm(`Leave ${t.title}? You won't see it any more unless someone adds you again.`)) return;
       const { error } = await sbc.from("trip_members").delete().eq("trip_id", id).eq("user_id", me);
       if (error) { toast(netMsg); return; }
-      await loadTrips(); go("#/friends"); toast("You left the trip");
+      await loadTrips(); go("#/travel"); toast("You left the trip");
     };
   }
 
@@ -3914,11 +3967,11 @@
     if (isIOS) return `<ol class="phone-steps">
         <li>Tap ${SHARE_IC} <b>Share</b> (bottom of the screen in Safari, top right in Chrome).</li>
         <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-        <li>Open WanderQuest from your home screen.</li></ol>`;
+        <li>Open Track My Travel from your home screen.</li></ol>`;
     return `<ol class="phone-steps">
         <li>Open your browser's menu <b>⋮</b> (top right).</li>
         <li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
-        <li>Open WanderQuest from your home screen.</li></ol>`;
+        <li>Open Track My Travel from your home screen.</li></ol>`;
   }
   // One card on the Passport at most: "Turn on alerts" once it's on the home screen, otherwise "Add to home screen".
   function phoneCardHTML() {
@@ -3936,9 +3989,9 @@
     if (m.installNo && !again) return "";
     return `<section class="phone-card" aria-labelledby="pc-h">
         <img class="phone-app" src="icons/icon-192.png" alt="" width="56" height="56">
-        <div><h2 id="pc-h">Put WanderQuest on your home screen</h2>
+        <div><h2 id="pc-h">Put Track My Travel on your home screen</h2>
           <p>It opens full screen like an app, works offline, and can tell you about friend requests and trips.</p>
-          ${installEvt ? "" : installStepsHTML()}
+          ${installEvt ? "" : `<details class="fold phone-how"><summary>Show me how</summary>${installStepsHTML()}</details>`}
           <div class="phone-acts">${installEvt ? `<button class="btn primary" id="pc-install">Add to home screen</button>` : ""}<button class="btn line" data-pcno="install">${installEvt ? "Not now" : "Got it"}</button></div></div>
       </section>`;
   }
@@ -4015,14 +4068,14 @@
 
   async function openAlerts() {
     let inner;
-    if (!pushSupported()) inner = `<p>This browser can't show alerts. On a phone, open WanderQuest in Safari (iPhone) or Chrome (Android).</p>`;
-    else if (isIOS && !isStandalone()) inner = `<p>On iPhone, alerts work once WanderQuest is on your home screen:</p>${installStepsHTML()}<p class="fineprint">Then open it from the home screen and come back here.</p>`;
+    if (!pushSupported()) inner = `<p>This browser can't show alerts. On a phone, open Track My Travel in Safari (iPhone) or Chrome (Android).</p>`;
+    else if (isIOS && !isStandalone()) inner = `<p>On iPhone, alerts work once Track My Travel is on your home screen:</p>${installStepsHTML()}<p class="fineprint">Then open it from the home screen and come back here.</p>`;
     else if (!user) inner = `<p>Alerts are about friends and trips, so they need an account.</p><button class="btn primary block" id="al-acct">Create a free account</button>`;
-    else if (Notification.permission === "denied") inner = `<p>Alerts are blocked for WanderQuest on this ${isIOS || isAndroid ? "phone" : "browser"}.</p><p class="fineprint">${isIOS ? "To allow them: Settings › Notifications › WanderQuest." : isAndroid ? "To allow them: long-press the WanderQuest icon › App info › Notifications." : "To allow them, use the site settings next to the address bar."}</p>`;
+    else if (Notification.permission === "denied") inner = `<p>Alerts are blocked for Track My Travel on this ${isIOS || isAndroid ? "phone" : "browser"}.</p><p class="fineprint">${isIOS ? "To allow them: Settings › Notifications › Track My Travel." : isAndroid ? "To allow them: long-press the Track My Travel icon › App info › Notifications." : "To allow them, use the site settings next to the address bar."}</p>`;
     else inner = `<p class="lede" id="al-load">Checking…</p>`;
     openSheet(`
       <h2 id="sheet-title" tabindex="-1">Alerts</h2>
-      <p class="fineprint al-promise">WanderQuest only sends what's listed here. Never more than 2 a day, and never between 9pm and 9am.</p>
+      <p class="fineprint al-promise">Track My Travel only sends what's listed here. Never more than 2 a day, and never between 9pm and 9am.</p>
       ${inner}`, async body => {
       const acct = $("#al-acct", body); if (acct) acct.onclick = () => { closeSheet(); openCreateAccount(); };
       const load = $("#al-load", body); if (!load) return;
@@ -4112,8 +4165,8 @@
   const meStyle = () => { const c = state.profile && state.profile.color; return ME_COLORS.some(x => x[1] === c) ? `style="--me:${c}" data-me` : ""; };
   function colorPickerHTML() {
     const cur = (state.profile && state.profile.color) || "";
-    return `<div class="me-colors" role="group" aria-label="Colour behind your initials">
-      <button class="me-sw me-none" data-mecolor="" aria-pressed="${!cur}" aria-label="No colour"></button>
+    return `<div class="me-colors" role="group" aria-label="Color behind your initials">
+      <button class="me-sw me-none" data-mecolor="" aria-pressed="${!cur}" aria-label="No color"></button>
       ${ME_COLORS.map(([n, c]) => `<button class="me-sw" data-mecolor="${c}" style="--sw:${c}" aria-pressed="${cur === c}" aria-label="${n}"></button>`).join("")}
     </div>`;
   }
@@ -4124,13 +4177,22 @@
       <h2 id="sheet-title" tabindex="-1">${esc([p.first, p.last].filter(Boolean).join(" ") || "Settings")}</h2>
       <p class="lede">${user ? `Logged in as ${esc(user.email)}` : "Saved on this phone only"}</p>
       ${user ? `<p class="fineprint sync-line" id="sync-line" style="padding:0 0 10px">${syncText()}</p>` : ""}
-      <p class="set-h">Colour behind your initials</p>
+      <h3 class="set-h" id="set-look">Appearance</h3>
+      <div class="theme-pick" role="radiogroup" aria-labelledby="set-look">
+        ${[["light", "Light"], ["dark", "Dark"], ["auto", "Match phone"]].map(([k, n]) => `<button role="radio" aria-checked="${themePref() === k}" data-theme-pick="${k}"><i class="tp tp-${k}" aria-hidden="true"><i></i><i></i><i></i></i>${n}</button>`).join("")}
+      </div>
+      <p class="set-sub" id="set-col">Color behind your initials</p>
       ${colorPickerHTML()}
+      <h3 class="set-h">You and your friends</h3>
       <div class="set-list">
         <a class="set-row" href="#/welcome/edit"><b>Edit your setup</b><small>Name, home country, city, studying or traveling</small></a>
-        <button class="set-row" id="s-priv"><b>Privacy & sharing</b><small>What friends can see. Everything starts as only you</small></button>
+        <button class="set-row" id="s-priv"><b>Privacy and sharing</b><small>What friends can see. Everything starts as only you</small></button>
         <button class="set-row" id="s-alerts"><b>Alerts</b><small id="s-alerts-now">Off</small></button>
+        <p class="set-row set-note" id="s-loc" hidden><b>Location is blocked</b><small>Allow it for this site in your browser's settings to unlock stamps when you arrive somewhere.</small></p>
         ${isStandalone() || !(isIOS || isAndroid) ? "" : `<button class="set-row" id="s-install"><b>Add to home screen</b><small>Opens full screen like an app and works offline</small></button>`}
+      </div>
+      <h3 class="set-h">Account</h3>
+      <div class="set-list">
         ${user ? `
           <button class="set-row" id="s-pw"><b>Change password</b></button>
           <button class="set-row" id="s-out"><b>Log out</b><small>Your journal stays in your account</small></button>
@@ -4138,11 +4200,22 @@
         : `
           <button class="set-row" id="s-make"><b>Create an account</b><small>Keep your journal safe and use it on another phone</small></button>
           <a class="set-row" href="#/login"><b>Log in</b></a>`}
-        <button class="set-row" id="s-credits"><b>Photo credits</b><small>Who took the place photos</small></button>
+      </div>
+      <h3 class="set-h">Backup and credits</h3>
+      <div class="set-list">
         <button class="set-row" id="s-export"><b>Save a backup file</b><small>Your journal, photos and videos in one file</small></button>
         <label class="set-row"><b>Restore from a backup file</b><input type="file" accept="application/json,.json" id="s-import" class="visually-hidden"></label>
+        <button class="set-row" id="s-credits"><b>Photo credits</b><small>Who took the place photos</small></button>
       </div>`, body => {
       const on = (id, fn) => { const el = $("#" + id, body); if (el) el.onclick = fn; };
+      const picks = [...body.querySelectorAll("[data-theme-pick]")];
+      const pickTheme = b => { setTheme(b.dataset.themePick); picks.forEach(x => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; }); };
+      picks.forEach((b, i) => {
+        b.tabIndex = b.getAttribute("aria-checked") === "true" ? 0 : -1;
+        b.onclick = () => pickTheme(b);
+        b.onkeydown = e => { const d = /^Arrow(Right|Down)$/.test(e.key) ? 1 : /^Arrow(Left|Up)$/.test(e.key) ? -1 : 0; if (!d) return; e.preventDefault(); const n = picks[(i + d + picks.length) % picks.length]; n.focus(); pickTheme(n); };
+      });
+      geoPermission().then(st => { const l = $("#s-loc", body); if (l && st === "denied") l.hidden = false; });
       on("s-pw", openChangePassword);
       on("s-out", logOut);
       on("s-make", openCreateAccount);
@@ -4975,7 +5048,7 @@
         ${newCities.length ? `<div class="rp-new"><b>New on your passport</b><div class="fchips" style="padding:6px 0 0">${newCities.map(id => `<a class="fchip" href="#/city/${id}">${CITIES[id].flag} ${esc(CITIES[id].name)}</a>`).join("")}</div></div>` : ""}
         <div class="stack"><button class="btn primary block" id="rp-see">See your journal</button><button class="btn line block" id="rp-more">Add more photos</button></div>
       </div>`, body => {
-        $("#rp-see", body).onclick = () => { closeSheet(); go("#/journal"); setTimeout(() => { const j = document.getElementById("journal"); if (j) j.scrollIntoView({ behavior: "smooth", block: "start" }); }, 350); };
+        $("#rp-see", body).onclick = () => { closeSheet(); passTab = "journal"; go("#/journal"); setTimeout(() => { const j = document.getElementById("journal"); if (j) j.scrollIntoView({ behavior: "smooth", block: "start" }); }, 350); };
         $("#rp-more", body).onclick = openAddPhotos;
       });
     };
@@ -5085,7 +5158,7 @@
   const ASSET_V = (document.querySelector('script[src^="app.js"]') || { src: "" }).src.split("v=")[1] || "1";
   let geoCache = null;
   const loadGeo = () => geoCache || (geoCache = fetch("countries.geo.json").then(r => r.json()).catch(() => { geoCache = null; return null; }));
-  const fileSafe = s => String(s).normalize("NFC").replace(/[^\p{L}\p{N} ._-]+/gu, "").replace(/\s+/g, " ").trim().slice(0, 80) || "WanderQuest";
+  const fileSafe = s => String(s).normalize("NFC").replace(/[^\p{L}\p{N} ._-]+/gu, "").replace(/\s+/g, " ").trim().slice(0, 80) || "Track My Travel";
 
   async function shareOrDownload(blob, name, title) {
     const file = new File([blob], name, { type: blob.type });
@@ -5105,7 +5178,7 @@
     const st = tripStats(t);
     let n = 0;
     const stops = [];
-    secs.forEach(s => s.groups.forEach(gr => stops.push({ n: ++n, name: gr.name, where: s.label, date: dayFmt(gr.start), lat: gr.lat, lng: gr.lng, color: s.cityId ? CITIES[s.cityId].accent : "#2557d6", ts: gr.start })));
+    secs.forEach(s => s.groups.forEach(gr => stops.push({ n: ++n, name: gr.name, where: s.label, date: dayFmt(gr.start), lat: gr.lat, lng: gr.lng, color: s.cityId ? CITIES[s.cityId].accent : "#0b7f86", ts: gr.start })));
     stops.sort((a, b) => a.ts - b.ts).forEach((s, i) => { s.n = i + 1; });
     const stamps = t.cities.filter(id => Object.entries(state.visits).some(([sid, v]) => v.verified && SPOTS[sid] && SPOTS[sid].cityId === id && v.ts >= t.start - DAY && v.ts <= t.end + DAY)).map(id => CITIES[id]);
     const model = {
@@ -5235,7 +5308,7 @@
   function viewRecap(key) {
     setTab("journal");
     const r = recapRange(key || "since");
-    document.title = "Recap · WanderQuest";
+    document.title = "Recap · Track My Travel";
     const d = recapData(r);
     const all = recapData(r, true);
     const hidN = (state.recapHidden || []).length;
@@ -5254,7 +5327,7 @@
       const mh = monthName(day.ts); const head = mh !== lastMonth ? `<li class="tl-m">${esc(mh)}</li>` : ""; lastMonth = mh;
       const cities = [...day.cities].filter(id => CITIES[id]);
       const places = [...day.places].filter(id => SPOTS[id]);
-      return `${head}<li class="tl-d" style="--acc:${cities[0] ? CITIES[cities[0]].accent : "#172033"}">
+      return `${head}<li class="tl-d" style="--acc:${cities[0] ? CITIES[cities[0]].accent : "#0b4f55"}">
         <span class="tl-date">${esc(new Date(day.ts).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}</span>
         <span class="tl-what"><b>${cities.map(id => `${CITIES[id].flag} ${esc(CITIES[id].name)}`).join(", ") || "Somewhere new"}</b>
         ${places.length ? `<small>${places.map(id => esc(SPOTS[id].name)).join(", ")}</small>` : ""}
@@ -5290,15 +5363,15 @@
             <div class="rstats">${recapStats(d).map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}${d.km >= 50 ? `<div class="rstat-km"><b>${d.km.toLocaleString()} km</b><span>between cities, as the crow flies</span></div>` : ""}</div>
             <div class="racts">
               <button class="btn primary" id="rc-img">${ICON.share} Save as image</button>
-              <button class="btn line" id="rc-book">Make a book (PDF)</button>
-              <button class="btn line" id="rc-edit">Choose what's included${hidN ? ` <span class="rc-n">${hidN} left out</span>` : ""}</button>
+              <button class="btn line" id="rc-book">PDF book</button>
+              <button class="btn line" id="rc-edit">Edit recap${hidN ? ` <span class="rc-n">${hidN} left out</span>` : ""}</button>
             </div>
             ${d.stops.length ? `<section class="rsec"><h2>Where you went</h2><canvas class="rmap" id="rc-map" width="1200" height="760" role="img" aria-label="Map of ${d.stops.map(s => CITIES[s.id].name).join(", ")}"></canvas>
               <ol class="rstops">${d.stops.map((s, i) => `<li><a href="#/city/${s.id}" style="--acc:${CITIES[s.id].accent}"><i>${i + 1}</i>${CITIES[s.id].flag} ${esc(CITIES[s.id].name)}<small>${esc(new Date(s.ts).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</small></a></li>`).join("")}</ol></section>` : ""}
           </div>
           <div class="rcol">
             ${d.photos.length ? `<section class="rsec"><h2>Photos</h2><div class="rphotos">${d.photos.slice(0, 13).map((m, i) => `<button class="rph${i === 0 ? " is-big" : ""}" data-memory="${m.id}"><img data-photo="${m.photoId}" alt="${esc(m.title || "")}"></button>`).join("")}</div>${d.photos.length > 13 ? `<p class="row-note">and ${d.photos.length - 13} more in your journal</p>` : ""}</section>` : ""}
-            ${tl ? `<section class="rsec"><h2>Timeline</h2><ol class="tl">${tl}</ol></section>` : ""}
+            ${tl ? `<details class="fold rsec-fold"${d.timeline.length <= 4 ? " open" : ""}><summary>Day by day <small>${d.timeline.length} ${d.timeline.length === 1 ? "day" : "days"}</small></summary><ol class="tl">${tl}</ol></details>` : ""}
           </div>
         </div>
         ${trips.length ? `<section class="row"><div class="row-h"><h2>Trip catalogs</h2><a class="row-link" href="#/catalog">See all</a></div>
@@ -5326,8 +5399,13 @@
     });
     const mapEl = $("#rc-map");
     if (mapEl) Promise.all([loadCatalogLib(), loadGeo()]).then(([lib, geo]) => {
-      if (!document.body.contains(mapEl) || !lib.drawMap) return;
-      lib.drawMap(mapEl.getContext("2d"), geo, d.stops.map((s, i) => ({ n: i + 1, lat: CITIES[s.id].lat, lng: CITIES[s.id].lng, color: CITIES[s.id].accent })), { x: 0, y: 0, w: mapEl.width, h: mapEl.height });
+      const draw = () => {
+        if (!document.body.contains(mapEl) || !lib.drawMap) return;
+        const g = mapEl.getContext("2d"); g.clearRect(0, 0, mapEl.width, mapEl.height);
+        lib.drawMap(g, geo, d.stops.map((s, i) => ({ n: i + 1, lat: CITIES[s.id].lat, lng: CITIES[s.id].lng, color: CITIES[s.id].accent })), { x: 0, y: 0, w: mapEl.width, h: mapEl.height },
+          { sea: cssVar("--sea"), land: cssVar("--land"), line: cssVar("--land-line"), route: cssVar("--accent"), note: cssVar("--map-ink") });
+      };
+      draw(); onTheme = draw;
     }).catch(() => { mapEl.remove(); });
     const book = $("#rc-book");
     if (book) book.onclick = async () => {
@@ -5337,7 +5415,7 @@
       try {
         const t = { key: "recap", title: r.title, start: items[0].ts, end: items[items.length - 1].ts, items, cities: [...new Set(items.map(m => m.cityId).filter(id => id && CITIES[id]))] };
         const blob = await makeCatalogPDF(t, (x, n) => { book.textContent = `Laying out photos: ${x} of ${n}`; });
-        const how = await shareOrDownload(blob, fileSafe(`WanderQuest ${r.title} ${recapPeriodText(r)}`) + ".pdf", r.title);
+        const how = await shareOrDownload(blob, fileSafe(`Track My Travel ${r.title} ${recapPeriodText(r)}`) + ".pdf", r.title);
         if (how === "downloaded") toast("Book saved to your downloads");
       } catch (e) { toast("Couldn't make the book. Try again."); }
       book.disabled = false; book.textContent = label;
@@ -5349,13 +5427,13 @@
         const [lib, geo] = await Promise.all([loadCatalogLib(), loadGeo()]);
         const blob = await lib.renderRecap({
           title: r.title, period: recapPeriodText(r), who: [p.first, p.last].filter(Boolean).join(" "),
-          stats: recapStats(d).filter(x => x[0]).concat(d.km >= 50 ? [[d.km.toLocaleString(), "km travelled"]] : []).slice(0, 4),
+          stats: recapStats(d).filter(x => x[0]).concat(d.km >= 50 ? [[d.km.toLocaleString(), "km traveled"]] : []).slice(0, 4),
           photoIds: d.photos.slice(0, 4).map(m => m.photoId),
           stops: d.stops.map((s, i) => ({ n: i + 1, lat: CITIES[s.id].lat, lng: CITIES[s.id].lng, color: CITIES[s.id].accent })),
           cities: d.stops.slice(0, 14).map(s => ({ name: CITIES[s.id].name, flag: CITIES[s.id].flag })),
           firsts: []
         }, getPhoto, geo);
-        const how = await shareOrDownload(blob, fileSafe(`WanderQuest ${r.title} ${recapPeriodText(r)}`) + ".jpg", r.title);
+        const how = await shareOrDownload(blob, fileSafe(`Track My Travel ${r.title} ${recapPeriodText(r)}`) + ".jpg", r.title);
         if (how === "downloaded") toast("Image saved to your downloads");
       } catch (e) { toast("Couldn't make the image. Try again."); }
       img.disabled = false; img.innerHTML = label;
@@ -5366,14 +5444,14 @@
     setTab("journal");
     const trips = tripsList();
     const t = trips.find(x => x.key === key) || trips[0];
-    document.title = "Trip catalog · WanderQuest";
+    document.title = "Trip catalog · Track My Travel";
     if (!t) {
       main.innerHTML = `
         <div class="v2 cat-page">
           <header class="cat-head"><a class="cat-back" href="#/journal" aria-label="Back to Passport">${ICON.back || "‹"}</a><h1>Trip catalogs</h1></header>
           <div class="cat-empty">
             <b>No photos yet</b>
-            <p>Add photos from a trip and WanderQuest places each one where it was taken. Then make a catalog of the whole trip to download or share.</p>
+            <p>Add photos from a trip and Track My Travel places each one where it was taken. Then make a catalog of the whole trip to download or share.</p>
             <button class="btn primary" id="cat-add">${ICON.camera} Add trip photos</button>
           </div>
         </div>`;
@@ -5403,7 +5481,7 @@
           <p class="cat-status" id="cat-status" role="status" aria-live="polite"></p>
         </div>
         ${secs.map(s => `
-          <section class="cat-sec" style="--acc:${s.cityId ? CITIES[s.cityId].accent : "#172033"}">
+          <section class="cat-sec" style="--acc:${s.cityId ? CITIES[s.cityId].accent : "#0b4f55"}">
             <div class="cat-sec-h"><h3>${s.cityId ? CITIES[s.cityId].flag + " " : ""}${esc(s.label)}</h3><span>${esc(tripDates({ start: s.start, end: s.end }))}</span></div>
             ${s.groups.map(gr => `
               <div class="cat-group">
@@ -5476,7 +5554,7 @@
       save(); rerender();
       uploadPendingPhotos();
       toast("Backup restored");
-    } catch (e) { toast("That file isn't a WanderQuest backup."); }
+    } catch (e) { toast("That file isn't a Track My Travel backup."); }
   }
 
   /* ---------------- Toast ---------------- */
@@ -5500,6 +5578,7 @@
     const changed = h !== lastRoute;
     if (changed && lastRoute) { scrollMem[lastRoute] = window.scrollY; prevRoute = lastRoute; }
     lastRoute = h;
+    if (changed && h === "#/travel") tripTab = "plans";
     stopSlides();
     document.body.classList.remove("on-photo");
     if (page !== "welcome") { document.body.classList.remove("onboarding"); draft = null; }

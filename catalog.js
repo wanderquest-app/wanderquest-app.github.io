@@ -1,4 +1,4 @@
-/* WanderQuest trip catalog: draws catalog pages on a canvas and packs them into a PDF,
+/* Track My Travel trip catalog: draws catalog pages on a canvas and packs them into a PDF,
    and packs photos into a ZIP. Loaded only when someone makes a catalog. No outside libraries:
    each PDF page is one JPEG image, so every script (accents, Cyrillic, Arabic, flags) prints
    exactly as the browser draws it. */
@@ -8,9 +8,9 @@
   const PAGE_W = 1240, PAGE_H = 1754;        // A4 at 150 dpi
   const PDF_W = 595.28, PDF_H = 841.89;      // A4 in points
   const M = 90;                              // page margin
-  const INK = "#172033", SOFT = "#5b6478", TINT = "#eef1f6", LINE = "#d6dbe5", ROUTE = "#2557d6", GREEN = "#17845b";
-  const FONT = '"Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif';
-  const font = (w, px) => `${w} ${px}px ${FONT}`;
+  const INK = "#0b4f55", SOFT = "#435e60", TINT = "#eef6f5", LINE = "#d0dfdd", ROUTE = "#d12358", GREEN = "#14784f";
+  const FONT = '"Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif', HEAD = '"Overpass", "Atkinson Hyperlegible", system-ui, sans-serif';
+  const font = (w, px) => `${w} ${px}px ${w >= 800 ? HEAD : FONT}`; // 800 is a heading
 
   /* ---------- small drawing helpers ---------- */
   function newPage(bg = "#ffffff") {
@@ -61,10 +61,11 @@
   }
 
   /* ---------- the map page: country outlines + numbered route ---------- */
-  function drawMap(g, geo, stops, box) {
+  // `c` recolors the map for the screen in dark mode; saved files never pass it.
+  function drawMap(g, geo, stops, box, c = {}) {
     const { x, y, w, h } = box;
     const pts = stops.filter(s => s.lat != null);
-    g.fillStyle = "#dfe7f3"; roundRect(g, x, y, w, h, 28); g.fill();
+    g.fillStyle = c.sea || "#cfe6ea"; roundRect(g, x, y, w, h, 28); g.fill();
     if (!pts.length) return;
     let la0 = Math.min(...pts.map(p => p.lat)), la1 = Math.max(...pts.map(p => p.lat));
     let ln0 = Math.min(...pts.map(p => p.lng)), ln1 = Math.max(...pts.map(p => p.lng));
@@ -80,7 +81,7 @@
     const P = (lat, lng) => [ox + (lng - ln0) * k * s, oy + (la1 - lat) * s];
     g.save(); roundRect(g, x, y, w, h, 28); g.clip();
     if (geo) {
-      g.fillStyle = "#f7f8fb"; g.strokeStyle = "#b9c3d3"; g.lineWidth = 2; g.lineJoin = "round";
+      g.fillStyle = c.land || "#ffffff"; g.strokeStyle = c.line || "#8fa9a8"; g.lineWidth = 2; g.lineJoin = "round";
       for (const f of geo.features) {
         const geom = f.geometry || {};
         const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
@@ -92,7 +93,7 @@
       }
     }
     // route in time order
-    g.strokeStyle = ROUTE; g.lineWidth = 6; g.setLineDash([2, 14]); g.lineCap = "round";
+    g.strokeStyle = c.route || ROUTE; g.lineWidth = 6; g.setLineDash([2, 14]); g.lineCap = "round";
     g.beginPath(); pts.forEach((p, i) => { const [px, py] = P(p.lat, p.lng); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
     g.setLineDash([]);
     // numbered dots; stops very close together share one dot label list
@@ -111,7 +112,7 @@
       text(g, label, d.x, d.y + 9, font(700, 24), "#ffffff", "center");
     }
     g.restore();
-    text(g, "Map data: Natural Earth (public domain)", x + w - 18, y + h - 18, font(400, 18), "#7a8397", "right");
+    text(g, "Map data: Natural Earth (public domain)", x + w - 18, y + h - 18, font(400, 18), c.note || "#4f6b6d", "right");
   }
 
   /* ---------- a passport-style stamp, like the app's ---------- */
@@ -138,7 +139,7 @@
                stamps: [city], madeOn }
      getBlob(photoId) → Blob, geo → countries GeoJSON (optional), progress(done, total) */
   async function render(model, getBlob, geo, progress = () => {}) {
-    try { await document.fonts.load(font(700, 40)); await document.fonts.load(font(500, 24)); } catch (e) {}
+    try { await document.fonts.load(font(800, 64)); await document.fonts.load(font(700, 40)); await document.fonts.load(font(500, 24)); } catch (e) {}
     const bitmaps = new Map();
     const bmp = async id => {
       if (!id) return null;
@@ -158,23 +159,23 @@
       const hero = await bmp(model.coverPhotoId);
       drawCover(g, hero, 0, 0, PAGE_W, 1060);
       const grad = g.createLinearGradient(0, 700, 0, 1060);
-      grad.addColorStop(0, "rgba(23,32,51,0)"); grad.addColorStop(1, "rgba(23,32,51,1)");
+      grad.addColorStop(0, "rgba(11,79,85,0)"); grad.addColorStop(1, "rgba(11,79,85,1)");
       g.fillStyle = grad; g.fillRect(0, 700, PAGE_W, 360);
-      text(g, "TRAVEL CATALOG", M, 1150, font(700, 26), "#9fb0d0");
+      text(g, "TRAVEL CATALOG", M, 1150, font(700, 26), "#ff9db5");
       g.font = font(800, 104);
       const lines = wrap(g, model.title, PAGE_W - 2 * M, 3);
       lines.forEach((l, i) => text(g, l, M, 1270 + i * 112, font(800, 104), "#ffffff"));
       let yy = 1270 + lines.length * 112;
-      text(g, model.subtitle, M, yy, font(500, 38), "#cfd8ea"); yy += 90;
+      text(g, model.subtitle, M, yy, font(500, 38), "#d9f1ee"); yy += 90;
       let sx = M;
       for (const [n, label] of model.stats) {
         text(g, String(n), sx, yy, font(800, 64), "#ffffff");
         g.font = font(800, 64); const nw = g.measureText(String(n)).width;
-        text(g, label, sx + nw + 14, yy, font(500, 30), "#cfd8ea");
+        text(g, label, sx + nw + 14, yy, font(500, 30), "#d9f1ee");
         g.font = font(500, 30); sx += nw + 14 + g.measureText(label).width + 56;
       }
       text(g, model.who, M, PAGE_H - 90, font(600, 30), "#ffffff");
-      text(g, "WanderQuest", PAGE_W - M, PAGE_H - 90, font(700, 30), "#9fb0d0", "right");
+      text(g, "Track My Travel", PAGE_W - M, PAGE_H - 90, font(700, 30), "#ff9db5", "right");
       pages.push(await toJpeg(c));
     }
 
@@ -267,10 +268,10 @@
         });
       } else {
         g.font = font(500, 34); wrap(g, "Mark a place Visited while you're there to collect its city's stamp. Verified visits show up here next time.", PAGE_W - 2 * M, 4)
-          .forEach((l, i) => text(g, l, M, 320 + i * 50, font(500, 34), "#cfd8ea"));
+          .forEach((l, i) => text(g, l, M, 320 + i * 50, font(500, 34), "#d9f1ee"));
       }
-      text(g, "Made with WanderQuest", M, PAGE_H - 140, font(700, 34), "#ffffff");
-      text(g, model.madeOn, M, PAGE_H - 92, font(400, 26), "#9fb0d0");
+      text(g, "Made with Track My Travel", M, PAGE_H - 140, font(700, 34), "#ffffff");
+      text(g, model.madeOn, M, PAGE_H - 92, font(400, 26), "#ff9db5");
       pages.push(await toJpeg(c));
     }
     bitmaps.forEach(b => { if (b && b.close) b.close(); });
@@ -349,12 +350,12 @@
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d");
     g.fillStyle = INK; g.fillRect(0, 0, W, H);
-    text(g, "My WanderQuest recap", X, 96, font(700, 30), "#9fb0d0");
+    text(g, "My recap · Track My Travel", X, 96, font(700, 30), "#ff9db5");
     g.font = font(800, 68);
     const lines = wrap(g, model.title, W - 2 * X, 2);
     lines.forEach((l, i) => text(g, l, X, 176 + i * 74, font(800, 68), "#ffffff"));
     let y = 176 + (lines.length - 1) * 74 + 52;
-    text(g, model.period, X, y, font(500, 32), "#cfd8ea");
+    text(g, model.period, X, y, font(500, 32), "#d9f1ee");
     y += 40;
     // photos (up to 4), or the map when there are none
     const box = { x: X, y, w: W - 2 * X, h: 540 };
@@ -378,7 +379,7 @@
     const stats = (model.stats || []).slice(0, 4), colW = (W - 2 * X) / Math.max(1, stats.length);
     stats.forEach(([n, label], i) => {
       text(g, String(n), X + i * colW, y, font(800, 72), "#ffffff");
-      text(g, label, X + i * colW, y + 42, font(500, 28), "#cfd8ea");
+      text(g, label, X + i * colW, y + 42, font(500, 28), "#d9f1ee");
     });
     y += 118;
     // where
@@ -391,11 +392,11 @@
     if ((model.firsts || []).length && y < H - 150) {
       g.font = font(500, 28);
       const fl = wrap(g, "Firsts: " + model.firsts.join(" · "), W - 2 * X, 2);
-      fl.forEach((l, i) => text(g, l, X, y + i * 40, font(500, 28), "#9fb0d0"));
+      fl.forEach((l, i) => text(g, l, X, y + i * 40, font(500, 28), "#ff9db5"));
     }
     g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 2; g.beginPath(); g.moveTo(X, H - 100); g.lineTo(W - X, H - 100); g.stroke();
     text(g, model.who || "", X, H - 52, font(700, 30), "#ffffff");
-    text(g, "wanderquest-app.github.io", W - X, H - 52, font(500, 26), "#9fb0d0", "right");
+    text(g, "wanderquest-app.github.io", W - X, H - 52, font(500, 26), "#ff9db5", "right");
     return new Promise(res => c.toBlob(res, "image/jpeg", 0.9));
   }
 

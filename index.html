@@ -3,18 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>WanderQuest</title>
+  <title>Track My Travel</title>
   <meta name="description" content="Plan the landmarks you want to see in Europe and North Africa, mark them visited when you get there, and keep a passport of where you've been.">
-  <meta name="theme-color" content="#172033">
+  <meta name="theme-color" content="#0b4f55">
+  <script>/* light or dark, before anything is drawn (Settings > Appearance; same rules as applyTheme in app.js) */
+    try { var t = localStorage.getItem("wanderquest.theme"); } catch (e) {}
+    document.documentElement.dataset.theme = t === "dark" || (t !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="WanderQuest">
+  <meta name="apple-mobile-web-app-title" content="Track My Travel">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261224i">
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Overpass:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261226a">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -22,7 +26,7 @@
   <main id="main" tabindex="-1"></main>
 
   <nav class="tabs" aria-label="Sections">
-    <a class="tabs-brand" href="#/journal" aria-label="WanderQuest, your passport" tabindex="-1">WQ</a>
+    <a class="tabs-brand" href="#/journal" aria-label="Track My Travel, your passport" tabindex="-1"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-frame" x="19" y="6" width="62" height="88" rx="29"/><rect class="logo-sky" x="28" y="15" width="44" height="70" rx="20"/><circle class="logo-sun" cx="57" cy="37" r="9"/><path class="logo-hill" d="M28 60Q39 46 51 57T72 52V65A20 20 0 0 1 52 85H48A20 20 0 0 1 28 65z"/></svg></a>
     <a href="#/journal" data-tab="journal">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M8.5 17h7"/></svg>
       <span>Passport</span>
@@ -58,7 +62,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/supabase.js?v=2.120.1"></script>
-  <script src="data.js?v=20261224i"></script>
-  <script src="app.js?v=20261224i"></script>
+  <script src="data.js?v=20261226a"></script>
+  <script src="app.js?v=20261226a"></script>
 </body>
 </html>

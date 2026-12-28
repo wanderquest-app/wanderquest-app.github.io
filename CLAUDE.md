@@ -1,4 +1,29 @@
-# WanderQuest
+# Track My Travel (was WanderQuest)
+
+**Renamed and redesigned Dec 26 2026** (owner's choices: name "Track My Travel", logo "Window seat", palette "Lagoon", type
+"Signpost"). Where notes further down disagree with this section, this section wins. The repo, the site address, storage keys
+(`wanderquest.*`), the photo database and the Supabase project keep the old name on purpose: renaming them would lose people's data.
+
+- **Look:** Lagoon = main `#0B4F55`, raspberry `#D12358` (accent), pink `#FF9DB5`, pale tint `#D9F1EE`, ink `#08282C`. Headings
+  Overpass 800 (`--head`), everything you read Atkinson Hyperlegible 400/700 (`--font`). Tagline: "See where you've been. Choose
+  where's next." The logo (`LOGO` in app.js, also inline in index.html) is an airplane window with sun and hill; `.logo-*` classes
+  color it. App icons are the white version on the main color. US spelling ("color").
+- **Light and dark:** Settings → Appearance: Light, Dark, Match phone (default). `localStorage["wanderquest.theme"]` = `light` | `dark`,
+  missing = match the phone; this device only, not synced. `<html data-theme>` is set by a small script in index.html before the
+  first paint and by `applyTheme()`. **Every color in styles.css must be a token** (`--paper`, `--card`, `--ink`, `--slate`,
+  `--brand`/`--on-brand`, `--accent`, `--line`, `--field`, ... both sets at the top of the file), except text over photos. City and
+  stamp colors are mixed with `--acc-mix` so they stay readable in the dark. Canvas maps read the tokens with `cssVar()` and redraw
+  through `onTheme`. Saved images and PDFs are always the light design. Check any change in both.
+- **Calmer screens** (owner: "where the app is overwhelming, make it cleaner"): one idea per view, the rest behind a tab or a fold.
+  `viewTabs()`/`bindTabs()` = two views of one page (`.pseg`); `<details class="fold">` = now-and-then things.
+  - Passport: banner has name, city, one line of numbers, Add photos, Share at the top right. The city progress bar is only on My
+    city. At most one prompt card (monthly recap, else phone card, else arrival stamps). Then tabs **Stamps** (countries and
+    stamps, places visited) and **Journal** (favorites, collage with filters, recap card).
+  - Trips: tabs **My plans** (semester, trips with friends, wishlist, saved places) and **Getting there** (postcards, dates, booking
+    links; "Which city is cheapest?" folded). Any `#/travel/<city>` opens Getting there. A shared trip's page belongs to Trips.
+  - My city / city pages: Good to know is a plain list (`.gk-list`), not a sideways rail; city actions are three equal tiles.
+  - Explore: map key and tips folded. Recap: day-by-day list folded when longer than 4 days. Weekends: dates folded once set.
+  - Settings is grouped: Appearance, You and your friends, Account, Backup and credits.
 
 A travel journal web app for students studying abroad in Europe and North Africa, and for older adults
 who want to document and collage their trips. Users plan landmarks, mark them visited ("I'm here") when they
@@ -14,7 +39,7 @@ must stay `wanderquest-app.github.io`, which is what serves it at the root addre
 
 Plain HTML, CSS and JavaScript. No framework, no build step, no backend.
 
-- `index.html` – shell: tab bar (Passport, My city, Explore, Friends, Trips (route `#/travel`, tab key `travel`); a side menu from 1024px wide, with a "WQ" mark), bottom sheet, toast
+- `index.html` – shell: tab bar (Passport, My city, Explore, Friends, Trips (route `#/travel`, tab key `travel`); a side menu from 1024px wide, with the logo), bottom sheet, toast
 - `app.js` – everything else: hash router, views, sheets, visits, journal, photo locations, trips, backup
 - `catalog.js` – trip catalog maker, loaded only when used: draws pages on a canvas and writes the PDF
   (one JPEG per page, so every script prints) and the photo ZIP by hand; no libraries
@@ -403,9 +428,8 @@ Data lives on the device and, when logged in, in the user's Supabase account:
   Rome2Rio with the route (and the date, where the site supports it) filled in.
 - **Accessible for older users.** Base text is 18px, buttons at least 48–56px tall,
   high contrast, plain-language labels, `prefers-reduced-motion` respected.
-- **Design:** clean and minimal, Bricolage Grotesque, navy ink (`--ink #172033`),
-  route blue, stamp green. Pages sit on a tinted background (`--tint #eef1f6`) with white
-  cards; the current tab has a dark pill. City colors (`accent` in `data.js`) are jewel tones;
+- **Design:** clean and minimal; Lagoon colors and Signpost type, light and dark (see the top of this file). Pages sit on a
+  tinted background with cards; the current tab has a filled pill. City colors (`accent` in `data.js`) are jewel tones;
   no browns, oranges or mustard. Stamps use the city's accent. Travel is two city "postcards";
   Passport has a dark cover.
 - **Photos:** Unsplash first (free licence, no credit needed); where Unsplash has no real photo of the

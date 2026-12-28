@@ -53,7 +53,7 @@ async def main():
         # --- iPhone in Safari: the install card ---
         I = await ctx(IPHONE); await seed(I, seedA())
         t = await card(I)
-        check("Put WanderQuest on your home screen" in t and "Add to Home Screen" in t and "Share" in t, "iPhone Safari: Passport shows the home screen steps")
+        check("Put Track My Travel on your home screen" in t and "Add to Home Screen" in t and "Share" in t, "iPhone Safari: Passport shows the home screen steps")
         await I.screenshot(path="/tmp/e2e/P_ios_card.png")
         await I.click("[data-pcno=install]"); await I.wait_for_timeout(300)
         check(await card(I) == "", "'Got it' hides the card")
@@ -71,7 +71,7 @@ async def main():
         check("Alerts" in st and "Add to home screen" in st, "Settings has Alerts and Add to home screen")
         await I.click("#s-alerts"); await I.wait_for_timeout(600)
         st = await I.inner_text("#sheet-body")
-        check("once WanderQuest is on your home screen" in st and "never between 9pm and 9am" in st, "iPhone in Safari: Alerts says add it to the home screen first")
+        check("once Track My Travel is on your home screen" in st and "never between 9pm and 9am" in st, "iPhone in Safari: Alerts says add it to the home screen first")
         await I.screenshot(path="/tmp/e2e/P_ios_alerts_needinstall.png")
 
         # --- computer: no card ---
